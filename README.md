@@ -56,7 +56,7 @@ Open [http://127.0.0.1:8000](http://127.0.0.1:8000). Default data is `data/sampl
 
 | endpoint | purpose |
 | --- | --- |
-| `GET /recommend?user_id=&k=&genre=` | Retrieve, rank, and explain titles. Empty `genre` leaves the list unfiltered. |
+| `GET /recommend?user_id=&k=&genre=&year_min=&year_max=&retrieve_k=&diversify=` | Retrieve, rank, and explain titles. Empty filters leave the list unfiltered. `diversify=true` applies MMR after ranking. |
 | `GET /users/{id}` | Recent train history, preferred genres, and whether the user is known. |
 | `GET /similar?item_id=&k=` | Item-tower neighbors for a catalog title. |
 | `GET /catalog?q=&genre=&year_min=&year_max=` | Page through titles, optionally filtered by search, genre, or year. |
@@ -102,7 +102,7 @@ See [docs/ui.md](docs/ui.md) for the dispatch layout, empty states, and query he
 
 ## Design notes
 
-See [docs/design.md](docs/design.md) for the two-tower objective, in-batch negatives, candidate generation versus ranking, metrics, and serving. See [docs/catalog.md](docs/catalog.md) for table validation, catalog stats, and browse endpoints. Split: each user's last interaction is test, the previous one is validation, and earlier events are train.
+See [docs/design.md](docs/design.md) for the two-tower objective, in-batch negatives, candidate generation versus ranking, metrics, and serving. See [docs/catalog.md](docs/catalog.md) for table validation, catalog stats, and browse endpoints. See [docs/ranking.md](docs/ranking.md) for retrieve width, year filters, and MMR diversity. Split: each user's last interaction is test, the previous one is validation, and earlier events are train.
 
 Cold start: if `user_id` is not in the trained catalog, `/recommend` returns the popularity list and sets `cold_start: true`. The UI shows that banner and an empty history rail.
 
@@ -121,10 +121,10 @@ Cold start: if `user_id` is not in the trained catalog, `/recommend` returns the
 ```
 twolane/
   data/sample/          bundled users, items, interactions
-  docs/                 design notes, catalog notes, UI notes, architecture diagram, screenshots
+  docs/                 design notes, catalog notes, ranking notes, UI notes, architecture diagram, screenshots
   scripts/              sample generator and optional MovieLens download
   src/twolane/          package, CLI, FastAPI app, UI
-  tests/                split, metrics, model, retrieval, ranker, explain, catalog, API
+  tests/                split, metrics, model, retrieval, ranker, diversity, explain, catalog, API
   Dockerfile
   docker-compose.yml
 ```

@@ -12,7 +12,7 @@ In-batch negatives keep the CPU run short. With batch size 256 and a 64-item cat
 
 ## Candidate generation vs ranking
 
-After training, every item vector is written to a brute-force inner-product index. Retrieval encodes the user and returns the nearest unseen items (40 candidates by default). A gradient-boosted ranker then scores each candidate with tower score, normalized train popularity, and user-item genre overlap. Ranker training uses two label sources: retrieved items that appear in a user's train history, plus the validation holdout item when it is in the candidate list. Test metrics never use test labels during training.
+After training, every item vector is written to a brute-force inner-product index. Retrieval encodes the user and returns the nearest unseen items (40 candidates by default). A gradient-boosted ranker then scores each candidate with tower score, normalized train popularity, and user-item genre overlap. Optional MMR reorders that ranked list so near-duplicate titles do not fill the page. Year and genre filters apply after retrieval. Ranker training uses two label sources: retrieved items that appear in a user's train history, plus the validation holdout item when it is in the candidate list. Test metrics never use test labels during training.
 
 ## Split and metrics
 
