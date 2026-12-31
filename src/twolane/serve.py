@@ -65,3 +65,12 @@ def users() -> dict[str, list[int]]:
     except FileNotFoundError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     return {"user_ids": service.known_user_ids()}
+
+
+@app.get("/users/{user_id}")
+def user_profile(user_id: int) -> dict:
+    try:
+        service = get_service()
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    return service.user_profile(user_id)
