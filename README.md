@@ -91,7 +91,7 @@ Leave-one-out by time on the bundled sample, k=10, from `python -m twolane evalu
 
 ![twolane dispatch UI](docs/images/dispatch.png)
 
-The dispatch view keeps the two-lane layout: retrieval on lane 1, ranking on lane 2, and a popularity shoulder for comparison. A history rail shows recent train titles. Genre chips filter every lane. Cards show match or rank percentages plus a why-line. Clicking a title opens a drawer of item-tower neighbors. Unknown users get a cold-start banner and a popularity fallback.
+The dispatch view keeps the two-lane layout: retrieval on lane 1, ranking on lane 2, and a popularity shoulder for comparison. A history rail shows recent train titles. Genre chips filter every lane. Lane 1 shows the top `k` retrieved titles and the status line reports the full candidate-pool size. Cards show match or rank percentages plus a why-line. Clicking a title opens a drawer of item-tower neighbors. Unknown users get a cold-start banner and a popularity fallback.
 
 ![similar-items drawer](docs/images/similar.png)
 

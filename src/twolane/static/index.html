@@ -478,7 +478,8 @@
       setBanner(data);
       closeDrawer();
       const genreBit = data.genre ? ` · genre <strong>${escapeHtml(data.genre)}</strong>` : "";
-      status.innerHTML = `user <strong>${data.user_id}</strong> · strategy <strong>${escapeHtml(data.strategy)}</strong>${genreBit} · ${data.latency_ms.toFixed(1)} ms`;
+      const pool = data.candidates || [];
+      status.innerHTML = `user <strong>${data.user_id}</strong> · strategy <strong>${escapeHtml(data.strategy)}</strong>${genreBit} · retrieved <strong>${pool.length}</strong> · ${data.latency_ms.toFixed(1)} ms`;
       const history = data.history || [];
       historyTrack.innerHTML = history.length
         ? history.map((item, i) => historyCard(item, i)).join("")
@@ -486,7 +487,7 @@
       const emptyDetail = data.genre
         ? `No unseen ${data.genre} titles were available for this request.`
         : "The catalog returned no titles for this request.";
-      fill(retrieval, data.candidates || [], "Empty retrieval lane", emptyDetail);
+      fill(retrieval, pool.slice(0, data.k || k), "Empty retrieval lane", emptyDetail);
       fill(ranking, data.items || [], "Empty ranking lane", emptyDetail);
       fill(baseline, data.baseline || [], "Empty popularity shoulder", emptyDetail);
       await loadMetrics();
