@@ -25,6 +25,7 @@ artifacts/*.pkl
 artifacts/*.joblib
 artifacts/*.npz
 artifacts/*.json
+artifacts/*.jsonl
 !artifacts/.gitkeep
 !artifacts/demo/
 

@@ -4,6 +4,7 @@ from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import FileResponse, JSONResponse
+from pydantic import BaseModel, Field
 
 from twolane.service import RecommenderService
 
@@ -11,6 +12,12 @@ STATIC_DIR = Path(__file__).resolve().parent / "static"
 
 app = FastAPI(title="twolane", version="0.1.0")
 _service: RecommenderService | None = None
+
+
+class FeedbackIn(BaseModel):
+    user_id: int
+    item_id: int
+    event: str = Field(..., description="like, dislike, hide, or click")
 
 
 def get_service() -> RecommenderService:
@@ -173,3 +180,27 @@ def user_profile(user_id: int) -> dict:
     except FileNotFoundError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     return service.user_profile(user_id)
+
+
+@app.get("/users/{user_id}/feedback")
+def user_feedback(user_id: int) -> dict:
+    try:
+        service = get_service()
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    return {"user_id": user_id, "feedback": service.user_feedback(user_id)}
+
+
+@app.post("/feedback")
+def record_feedback(payload: FeedbackIn) -> JSONResponse:
+    try:
+        service = get_service()
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    try:
+        result = service.record_feedback(payload.user_id, payload.item_id, payload.event)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return JSONResponse(result)
