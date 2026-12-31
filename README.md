@@ -60,6 +60,7 @@ Open [http://127.0.0.1:8000](http://127.0.0.1:8000). Default data is `data/sampl
 | `GET /explain?user_id=&item_id=` | Factor breakdown for one catalog title, including pool membership and neighbors. |
 | `GET /users/{id}` | Recent train history, live feedback, preferred genres, and whether the user is known. |
 | `GET /users/{id}/feedback` | Live like, hide, dislike, and click events for that user. |
+| `GET /users/{id}/recommendations` | Served recommendation lists for that user, newest first. |
 | `POST /feedback` | Record a live event. Hide and dislike drop the title from later lists for that user. |
 | `GET /similar?item_id=&k=` | Item-tower neighbors for a catalog title. |
 | `GET /catalog?q=&genre=&year_min=&year_max=` | Page through titles, optionally filtered by search, genre, or year. |
@@ -71,7 +72,7 @@ Open [http://127.0.0.1:8000](http://127.0.0.1:8000). Default data is `data/sampl
 | `GET /ready` | Artifact and processed-data checks. Returns 503 when a file is missing. |
 | `POST /recommend/batch` | Score up to 16 users with the same ranking options as `/recommend`. |
 
-Each recommended item keeps the raw model score for debugging and adds `match_score` in `[0, 1]`, `match_percent`, a short `why` string, and a `factors` list. See [docs/explanations.md](docs/explanations.md). Live events are documented in [docs/feedback.md](docs/feedback.md). Serving operations are in [docs/serving.md](docs/serving.md). Every response carries `X-Request-ID`.
+Each recommended item keeps the raw model score for debugging and adds `match_score` in `[0, 1]`, `match_percent`, a short `why` string, and a `factors` list. See [docs/explanations.md](docs/explanations.md). Live events are documented in [docs/feedback.md](docs/feedback.md). Served lists are documented in [docs/recommendation-history.md](docs/recommendation-history.md). Serving operations are in [docs/serving.md](docs/serving.md). Every response carries `X-Request-ID`.
 
 Docker:
 

@@ -6,7 +6,7 @@ The page at `/` is a single static file served by FastAPI. It keeps the two-lane
 
 1. Controls choose a known user, an optional unknown id, `k`, an optional year window, retrieve width, and an MMR diversify toggle.
 2. Genre chips call `/recommend` again with `genre`. The **All genres** chip omits the filter.
-3. The history rail lists recent train titles. A live-feedback rail lists like, hide, dislike, and click events from this process.
+3. The history rail lists recent train titles. A live-feedback rail lists like, hide, dislike, and click events from this process. A recommendation-history rail lists the lists this process has already served for the current user.
 4. The catalog panel searches titles and reports catalog stats. Typing, Enter, or Search catalog refreshes the cards. A slower earlier catalog response is ignored, and every card title contains the current query. Genre chips also filter this panel.
 5. Lane 1 shows the top `k` retrieval candidates with cosine mapped to a match percentage. The status line still reports how many candidates the tower retrieved.
 6. Lane 2 shows the ranker's ordered list and rank probability. Cards show why-text, factor names, and Like / Hide buttons.

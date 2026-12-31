@@ -349,6 +349,10 @@
         <h2>Live feedback</h2>
         <div class="track" id="feedback"></div>
       </div>
+      <div class="feedback-rail">
+        <h2>Recommendation history</h2>
+        <div class="track" id="recommendation-history"></div>
+      </div>
     </section>
     <section class="catalog" id="catalog-panel">
       <h2>Catalog</h2>
@@ -396,6 +400,7 @@
     const baseline = document.getElementById("baseline");
     const historyTrack = document.getElementById("history");
     const feedbackTrack = document.getElementById("feedback");
+    const recommendationHistoryTrack = document.getElementById("recommendation-history");
     const catalogTrack = document.getElementById("catalog");
     const catalogStats = document.getElementById("catalog-stats");
     const chips = document.getElementById("chips");
@@ -454,6 +459,17 @@
         </div>
         <div class="score">${displayScore(item)}</div>
       </div>`;
+    }
+
+    function recommendationHistoryCard(row, index) {
+      const titles = (row.titles || []).slice(0, 4).join(" · ") || "No titles";
+      const when = row.timestamp ? new Date(Number(row.timestamp) * 1000).toISOString().replace("T", " ").slice(0, 19) : "";
+      return `<article class="card">
+        <div class="rank">#${index + 1} · k=${escapeHtml(row.k)}</div>
+        <strong>${escapeHtml(row.strategy || "recommend")}</strong>
+        <div class="meta">${escapeHtml(titles)}</div>
+        <div class="meta">${escapeHtml(when)}${row.genre ? " · " + escapeHtml(row.genre) : ""}</div>
+      </article>`;
     }
 
     function historyCard(item, index) {
@@ -572,6 +588,19 @@
         : placeholder("No neighbors", "The item tower returned no similar titles.");
     }
 
+    async function loadRecommendationHistory(userId) {
+      const res = await fetch(`/users/${userId}/recommendations?limit=6`);
+      if (!res.ok) {
+        recommendationHistoryTrack.innerHTML = placeholder("History unavailable", "The recommendation log could not be loaded.");
+        return;
+      }
+      const data = await res.json();
+      const rows = data.recommendations || [];
+      recommendationHistoryTrack.innerHTML = rows.length
+        ? rows.map((row, i) => recommendationHistoryCard(row, i)).join("")
+        : placeholder("No served lists", "Run the lanes to record a recommendation list for this user.");
+    }
+
     async function loadMetrics() {
       const res = await fetch("/metrics");
       const data = await res.json();
@@ -617,6 +646,7 @@
       feedbackTrack.innerHTML = live.length
         ? live.map((item, i) => historyCard(item, i)).join("")
         : placeholder("No live events", "Like or hide a title to record session feedback.");
+      await loadRecommendationHistory(data.user_id);
       const emptyDetail = data.genre
         ? `No unseen ${data.genre} titles were available for this request.`
         : "The catalog returned no titles for this request.";

@@ -239,6 +239,15 @@ def user_profile(user_id: int) -> dict:
     return service.user_profile(user_id)
 
 
+@app.get("/users/{user_id}/recommendations")
+def user_recommendations(user_id: int, limit: int = Query(8, ge=1, le=40)) -> dict:
+    try:
+        service = get_service()
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    return service.recommendation_log(user_id, limit=limit)
+
+
 @app.get("/users/{user_id}/feedback")
 def user_feedback(user_id: int) -> dict:
     try:
