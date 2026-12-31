@@ -42,6 +42,21 @@ class EmbeddingIndex:
                 break
         return results
 
+    def vector_for(self, item_id: int) -> np.ndarray:
+        if int(item_id) not in self.id_to_row:
+            raise KeyError(f"unknown item_id {item_id}")
+        return self.embeddings[self.id_to_row[int(item_id)]]
+
+    def neighbors(
+        self,
+        item_id: int,
+        k: int,
+        exclude: set[int] | None = None,
+    ) -> list[tuple[int, float]]:
+        blocked = set(exclude or set())
+        blocked.add(int(item_id))
+        return self.search(self.vector_for(item_id), k=k, exclude=blocked)
+
     def save(self, path: Path) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
         np.savez(path, item_ids=self.item_ids, embeddings=self.embeddings)

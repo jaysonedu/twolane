@@ -76,3 +76,21 @@ def why_recommended(
     if len(reasons) == 2:
         return f"{lead}, and {reasons[1]}."
     return f"{lead}; " + "; ".join(reasons[1:-1]) + f"; and {reasons[-1]}."
+
+
+def why_similar(
+    seed_title: str,
+    seed_genres: str | list[str],
+    neighbor_genres: str | list[str],
+    match_score: float,
+) -> str:
+    seed = seed_genres if isinstance(seed_genres, list) else split_genres(seed_genres)
+    neighbor = neighbor_genres if isinstance(neighbor_genres, list) else split_genres(neighbor_genres)
+    shared = [genre for genre in neighbor if genre in set(seed)]
+    closeness = "close" if match_score >= 0.7 else "related"
+    if shared:
+        return (
+            f"{closeness.capitalize()} item-tower neighbor of {seed_title}; "
+            f"shares {join_genres(shared)}."
+        )
+    return f"{closeness.capitalize()} item-tower neighbor of {seed_title} in embedding space."
