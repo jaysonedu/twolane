@@ -84,8 +84,9 @@ class RecommenderService:
 
         if not known:
             popular = self.popularity.recommend(user_id, seen, k=k)
+            max_pop = max(self.popularity.scores.values()) if self.popularity.scores else 1.0
             items = [
-                self._item_payload(item_id, {"score": score, "lane": "popularity"})
+                self._item_payload(item_id, {"score": score / max_pop, "lane": "popularity"})
                 for item_id, score in popular
             ]
             result = {
@@ -96,6 +97,7 @@ class RecommenderService:
                 "message": "Unknown user; falling back to popularity.",
                 "candidates": items,
                 "items": items,
+                "baseline": items,
             }
         else:
             candidates = retrieve_candidates(
@@ -135,6 +137,11 @@ class RecommenderService:
                     for item in ranked
                 ]
                 strategy = "two-tower+ranker"
+            max_pop = max(self.popularity.scores.values()) if self.popularity.scores else 1.0
+            baseline = [
+                self._item_payload(item_id, {"score": score / max_pop, "lane": "popularity"})
+                for item_id, score in self.popularity.recommend(user_id, seen, k=k)
+            ]
             result = {
                 "user_id": user_id,
                 "k": k,
@@ -143,6 +150,7 @@ class RecommenderService:
                 "message": "",
                 "candidates": candidate_payload,
                 "items": items,
+                "baseline": baseline,
             }
 
         latency_ms = (time.perf_counter() - started) * 1000.0
