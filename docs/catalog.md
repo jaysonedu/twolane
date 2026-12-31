@@ -22,6 +22,6 @@ Failed loads raise `ValueError` before any split is written.
 
 | endpoint | purpose |
 | --- | --- |
-| `GET /catalog?q=&genre=&year_min=&year_max=&limit=&offset=` | Page through the catalog. Empty filters return the full catalog. |
+| `GET /catalog?q=&genre=&year_min=&year_max=&limit=&offset=` | Page through the catalog. `q` keeps titles that contain the query, with prefix matches first. Empty filters return the full catalog. |
 | `GET /catalog/stats` | Counts, genre histogram, year range, and sparsity for the loaded split. |
 | `GET /items/{item_id}` | Title, genres, year, train popularity, and mean rating. Unknown ids return 404. |
