@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 280" role="img" aria-labelledby="title desc">
+  <title id="title">twolane architecture</title>
+  <desc id="desc">User history enters a user tower; the item catalog enters an item tower and embedding index; candidates move from the retrieval lane to the ranking lane.</desc>
+  <rect width="920" height="280" fill="#161714"/>
+  <text x="32" y="36" fill="#e6c15a" font-family="Segoe UI, sans-serif" font-size="13" letter-spacing="3">TWOLANE</text>
+  <rect x="32" y="70" width="150" height="64" fill="#22241f" stroke="#3cb8a0"/>
+  <text x="48" y="108" fill="#f4efe3" font-family="Segoe UI, sans-serif" font-size="14">user history</text>
+  <rect x="32" y="156" width="150" height="64" fill="#22241f" stroke="#3cb8a0"/>
+  <text x="48" y="194" fill="#f4efe3" font-family="Segoe UI, sans-serif" font-size="14">item catalog</text>
+  <rect x="230" y="70" width="150" height="64" fill="#22241f" stroke="#3cb8a0"/>
+  <text x="258" y="108" fill="#f4efe3" font-family="Segoe UI, sans-serif" font-size="14">user tower</text>
+  <rect x="230" y="156" width="150" height="64" fill="#22241f" stroke="#3cb8a0"/>
+  <text x="258" y="194" fill="#f4efe3" font-family="Segoe UI, sans-serif" font-size="14">item tower</text>
+  <rect x="428" y="156" width="150" height="64" fill="#22241f" stroke="#3cb8a0"/>
+  <text x="448" y="194" fill="#f4efe3" font-family="Segoe UI, sans-serif" font-size="14">embed index</text>
+  <rect x="626" y="108" width="120" height="64" fill="#22241f" stroke="#e6c15a"/>
+  <text x="646" y="146" fill="#f4efe3" font-family="Segoe UI, sans-serif" font-size="14">retrieve</text>
+  <rect x="778" y="108" width="110" height="64" fill="#22241f" stroke="#e07a3d"/>
+  <text x="804" y="146" fill="#f4efe3" font-family="Segoe UI, sans-serif" font-size="14">rank</text>
+  <path d="M182 102 H230" stroke="#e6c15a" stroke-width="2"/>
+  <path d="M182 188 H230" stroke="#e6c15a" stroke-width="2"/>
+  <path d="M380 188 H428" stroke="#e6c15a" stroke-width="2"/>
+  <path d="M380 102 H626 V140" stroke="#e6c15a" stroke-width="2" fill="none"/>
+  <path d="M578 188 H626 V140" stroke="#e6c15a" stroke-width="2" fill="none"/>
+  <path d="M746 140 H778" stroke="#e6c15a" stroke-width="2"/>
+  <text x="626" y="92" fill="#3cb8a0" font-family="Segoe UI, sans-serif" font-size="11" letter-spacing="2">LANE 1</text>
+  <text x="778" y="92" fill="#e07a3d" font-family="Segoe UI, sans-serif" font-size="11" letter-spacing="2">LANE 2</text>
+</svg>
