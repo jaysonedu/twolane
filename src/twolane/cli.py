@@ -25,7 +25,7 @@ def build_parser() -> argparse.ArgumentParser:
     eval_p = sub.add_parser("evaluate", help="Score a model on the held-out split.")
     eval_p.add_argument(
         "--model",
-        choices=["popularity", "two-tower", "ranked"],
+        choices=["popularity", "two-tower", "ranked", "all"],
         default="ranked",
     )
     eval_p.add_argument("-k", type=int, default=10)
@@ -52,7 +52,13 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.command == "evaluate":
-        if args.model == "popularity":
+        if args.model == "all":
+            metrics = {
+                "popularity": evaluate_popularity(k=args.k),
+                "two-tower": evaluate_two_tower(k=args.k),
+                "ranked": evaluate_ranked(k=args.k),
+            }
+        elif args.model == "popularity":
             metrics = evaluate_popularity(k=args.k)
         elif args.model == "two-tower":
             metrics = evaluate_two_tower(k=args.k)

@@ -2,6 +2,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import numpy as np
+
 from twolane.config import SETTINGS
 from twolane.paths import ARTIFACTS_DIR
 from twolane.popularity import PopularityBaseline
@@ -30,7 +32,10 @@ def train_ranker(artifacts_dir: Path | None = None) -> dict[str, int | float | s
         popularity,
         retrieve_k=SETTINGS.retrieve_k,
     )
-    ranker = SecondStageRanker().fit(features, labels)
+    positives = max(int(labels.sum()), 1)
+    negatives = max(int(len(labels) - positives), 1)
+    sample_weight = np.where(labels == 1, negatives / positives, 1.0)
+    ranker = SecondStageRanker().fit(features, labels, sample_weight=sample_weight)
     ranker.save(root / "ranker.joblib")
     return {
         "model": "ranker",

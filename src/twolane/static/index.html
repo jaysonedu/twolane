@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>twolane — retrieval then ranking</title>
+  <style>
+    :root {
+      --asphalt: #161714;
+      --asphalt-2: #22241f;
+      --paint: #e6c15a;
+      --retrieval: #3cb8a0;
+      --ranking: #e07a3d;
+      --paper: #f4efe3;
+      --ink: #1c1b17;
+      --muted: #9a9588;
+      --cold: #d96b6b;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; min-height: 100%; }
+    body {
+      font-family: "Bahnschrift", "Segoe UI", sans-serif;
+      background:
+        radial-gradient(1200px 500px at 10% -10%, #2a2d26 0%, transparent 55%),
+        var(--asphalt);
+      color: var(--paper);
+    }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 24px;
+      padding: 28px 36px 12px;
+      border-bottom: 3px solid var(--paint);
+    }
+    .mark {
+      letter-spacing: 0.28em;
+      text-transform: uppercase;
+      font-size: 12px;
+      color: var(--paint);
+    }
+    h1 {
+      margin: 6px 0 0;
+      font-weight: 600;
+      font-size: 42px;
+      letter-spacing: -0.03em;
+    }
+    h1 span { color: var(--retrieval); }
+    h1 em { color: var(--ranking); font-style: normal; }
+    .controls {
+      display: flex;
+      gap: 12px;
+      align-items: end;
+      flex-wrap: wrap;
+    }
+    label { display: grid; gap: 6px; font-size: 12px; color: var(--muted); letter-spacing: 0.08em; text-transform: uppercase; }
+    select, input, button {
+      font: inherit;
+      border: 1px solid #3a3d34;
+      background: var(--asphalt-2);
+      color: var(--paper);
+      padding: 10px 12px;
+      min-width: 120px;
+    }
+    button {
+      background: var(--paint);
+      color: var(--ink);
+      border: 0;
+      font-weight: 700;
+      cursor: pointer;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+    }
+    main { padding: 24px 36px 48px; display: grid; gap: 22px; }
+    .status {
+      display: flex;
+      gap: 18px;
+      flex-wrap: wrap;
+      color: var(--muted);
+      font-size: 14px;
+    }
+    .status strong { color: var(--paper); font-weight: 600; }
+    .banner {
+      display: none;
+      padding: 12px 14px;
+      border-left: 4px solid var(--cold);
+      background: #2a1d1d;
+      color: #f0d0d0;
+    }
+    .lane {
+      position: relative;
+      background:
+        repeating-linear-gradient(90deg, transparent 0 28px, rgba(230,193,90,0.18) 28px 46px) center 18px / 100% 4px no-repeat,
+        var(--asphalt-2);
+      border: 1px solid #32352d;
+      padding: 36px 18px 18px;
+      overflow: hidden;
+    }
+    .lane::before {
+      content: attr(data-lane);
+      position: absolute;
+      top: 10px;
+      left: 18px;
+      font-size: 11px;
+      letter-spacing: 0.22em;
+      text-transform: uppercase;
+    }
+    .lane.retrieval::before { color: var(--retrieval); }
+    .lane.ranking::before { color: var(--ranking); }
+    .lane.baseline::before { color: var(--paint); }
+    .track {
+      display: flex;
+      gap: 12px;
+      overflow-x: auto;
+      padding-bottom: 8px;
+    }
+    .card {
+      flex: 0 0 210px;
+      background: var(--paper);
+      color: var(--ink);
+      padding: 14px 14px 12px;
+      min-height: 148px;
+      display: grid;
+      align-content: start;
+      gap: 8px;
+      box-shadow: 6px 6px 0 rgba(0,0,0,0.25);
+    }
+    .card .rank {
+      font-size: 11px;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: #6d685c;
+    }
+    .card h2 { margin: 0; font-size: 18px; line-height: 1.2; }
+    .meta { font-size: 12px; color: #5c584e; }
+    .score {
+      margin-top: auto;
+      font-variant-numeric: tabular-nums;
+      font-weight: 700;
+    }
+    .retrieval .score { color: #1d7d6c; }
+    .ranking .score { color: #b3531d; }
+    .compare {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 18px;
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 14px; }
+    th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid #32352d; }
+    th { color: var(--muted); font-weight: 500; }
+    @media (max-width: 900px) {
+      header, main { padding-left: 18px; padding-right: 18px; }
+      h1 { font-size: 32px; }
+      .compare { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <div class="mark">Jason Q. Qin · recommender</div>
+      <h1>two<span>lane</span> <em>dispatch</em></h1>
+    </div>
+    <form class="controls" id="controls">
+      <label>User
+        <select id="user"></select>
+      </label>
+      <label>Unknown id
+        <input id="cold" type="number" placeholder="e.g. 9999" />
+      </label>
+      <label>k
+        <input id="k" type="number" min="1" max="20" value="8" />
+      </label>
+      <button type="submit">Run lanes</button>
+    </form>
+  </header>
+  <main>
+    <div class="banner" id="banner"></div>
+    <div class="status" id="status">Load a user to send a request down both lanes.</div>
+    <section class="lane retrieval" data-lane="Lane 1 · retrieval">
+      <div class="track" id="retrieval"></div>
+    </section>
+    <section class="lane ranking" data-lane="Lane 2 · ranking">
+      <div class="track" id="ranking"></div>
+    </section>
+    <div class="compare">
+      <section class="lane baseline" data-lane="Shoulder · popularity baseline">
+        <div class="track" id="baseline"></div>
+      </section>
+      <section>
+        <table>
+          <thead><tr><th>Offline model</th><th>Recall@10</th><th>NDCG@10</th><th>Coverage</th></tr></thead>
+          <tbody id="metrics"></tbody>
+        </table>
+        <p class="status" id="latency"></p>
+      </section>
+    </div>
+  </main>
+  <script>
+    const userSelect = document.getElementById("user");
+    const retrieval = document.getElementById("retrieval");
+    const ranking = document.getElementById("ranking");
+    const baseline = document.getElementById("baseline");
+    const banner = document.getElementById("banner");
+    const status = document.getElementById("status");
+    const metricsBody = document.getElementById("metrics");
+    const latencyEl = document.getElementById("latency");
+
+    function card(item, index, scoreKey) {
+      const score = item[scoreKey] ?? item.score ?? 0;
+      return `<article class="card">
+        <div class="rank">#${index + 1} · ${item.year}</div>
+        <h2>${item.title}</h2>
+        <div class="meta">${item.genres.replaceAll("|", " · ")}${item.tower_score != null ? " · tower " + Number(item.tower_score).toFixed(3) : ""}</div>
+        <div class="score">${Number(score).toFixed(3)}</div>
+      </article>`;
+    }
+
+    function fill(node, items, scoreKey) {
+      node.innerHTML = items.map((item, i) => card(item, i, scoreKey)).join("");
+    }
+
+    async function loadUsers() {
+      const res = await fetch("/users");
+      const data = await res.json();
+      userSelect.innerHTML = data.user_ids.map(id => `<option value="${id}">user ${id}</option>`).join("");
+    }
+
+    async function loadMetrics() {
+      const res = await fetch("/metrics");
+      const data = await res.json();
+      const rows = Object.entries(data.offline || {});
+      metricsBody.innerHTML = rows.map(([name, m]) => `<tr>
+        <td>${name}</td>
+        <td>${Number(m["recall@10"] ?? 0).toFixed(3)}</td>
+        <td>${Number(m["ndcg@10"] ?? 0).toFixed(3)}</td>
+        <td>${Number(m["coverage@10"] ?? 0).toFixed(3)}</td>
+      </tr>`).join("") || `<tr><td colspan="4">Run evaluate to fill this table.</td></tr>`;
+      const lat = data.latency || {};
+      latencyEl.innerHTML = lat.count
+        ? `Recommend latency · p50 <strong>${lat.p50_ms.toFixed(1)} ms</strong> · p95 <strong>${lat.p95_ms.toFixed(1)} ms</strong> · n=${lat.count}`
+        : "Latency appears after the first recommend call.";
+    }
+
+    async function run(event) {
+      event.preventDefault();
+      const cold = document.getElementById("cold").value;
+      const userId = cold ? Number(cold) : Number(userSelect.value);
+      const k = Number(document.getElementById("k").value || 8);
+      const res = await fetch(`/recommend?user_id=${userId}&k=${k}`);
+      const data = await res.json();
+      banner.style.display = data.cold_start ? "block" : "none";
+      banner.textContent = data.message || "";
+      status.innerHTML = `user <strong>${data.user_id}</strong> · strategy <strong>${data.strategy}</strong> · ${data.latency_ms.toFixed(1)} ms`;
+      fill(retrieval, data.candidates || [], "score");
+      fill(ranking, data.items || [], "score");
+      fill(baseline, data.baseline || [], "score");
+      await loadMetrics();
+    }
+
+    document.getElementById("controls").addEventListener("submit", run);
+    loadUsers().then(() => document.getElementById("controls").requestSubmit());
+  </script>
+</body>
+</html>
