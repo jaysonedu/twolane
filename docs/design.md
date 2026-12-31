@@ -4,15 +4,15 @@ twolane is a two-stage recommender. Stage one retrieves a candidate set with a t
 
 ## Two-tower objective
 
-To be written with the model: user tower, item tower, and the training loss (sampled softmax or BPR).
+Each tower maps an id embedding concatenated with a genre multi-hot vector through a small MLP, then L2-normalizes the output. The user tower sees `user_id` and preferred genres. The item tower sees `item_id` and item genres. Training pairs are positive train interactions (`click = 1` or `rating >= 3.5`). The loss is in-batch sampled softmax on cosine logits with temperature 0.07: the matching item in the batch is the positive, and the other items in the batch are negatives.
 
 ## Negative sampling
 
-To be written: how negatives are drawn during training and why in-batch or uniform sampling is enough at this catalog size.
+In-batch negatives keep the CPU run short. With batch size 256 and a 64-item catalog, a batch already covers a large share of the catalog, so extra uniform negatives are unnecessary for this demo. Larger catalogs would add sampled negatives or a mixed negative scheme.
 
 ## Candidate generation vs ranking
 
-To be written: retrieval returns a wider set; the ranker reorders with tower score, popularity, and genre overlap.
+After training, every item vector is written to a brute-force inner-product index. Retrieval encodes the user and returns the nearest unseen items. The ranker PR reorders a wider candidate set with tower score, popularity, and genre overlap.
 
 ## Split and metrics
 
