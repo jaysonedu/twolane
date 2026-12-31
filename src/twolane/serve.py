@@ -270,6 +270,11 @@ def genres() -> dict[str, list[str]]:
     return {"genres": service.catalog_genres()}
 
 
+@app.get("/metrics/view")
+def metrics_view() -> FileResponse:
+    return FileResponse(STATIC_DIR / "metrics.html")
+
+
 @app.get("/metrics")
 def metrics() -> dict:
     try:
