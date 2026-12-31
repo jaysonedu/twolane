@@ -67,6 +67,19 @@ def recommend(
     return JSONResponse(payload)
 
 
+@app.get("/explain")
+def explain(user_id: int = Query(...), item_id: int = Query(...)) -> JSONResponse:
+    try:
+        service = get_service()
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    try:
+        payload = service.explain_item(user_id=user_id, item_id=item_id)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return JSONResponse(payload)
+
+
 @app.get("/similar")
 def similar(item_id: int = Query(...), k: int = Query(8, ge=1, le=40)) -> JSONResponse:
     try:
