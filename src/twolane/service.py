@@ -19,6 +19,7 @@ from twolane.explain import (
     why_similar,
 )
 from twolane.features import split_genres
+from twolane.feedback import FeedbackStore
 from twolane.paths import ARTIFACTS_DIR
 from twolane.popularity import PopularityBaseline
 from twolane.prepare import load_processed
@@ -49,8 +50,9 @@ class LatencyTracker:
 
 
 class RecommenderService:
-    def __init__(self, artifacts_dir: Path | None = None) -> None:
+    def __init__(self, artifacts_dir: Path | None = None, feedback_path: Path | None = None) -> None:
         self.artifacts_dir = artifacts_dir or ARTIFACTS_DIR
+        self.feedback = FeedbackStore(feedback_path or (self.artifacts_dir / "feedback.jsonl"))
         self.tables = load_processed()
         self.items = self.tables["items"].set_index("item_id")
         self.users = self.tables["users"].set_index("user_id")
@@ -241,6 +243,7 @@ class RecommenderService:
             "user_id": int(user_id),
             "known": known,
             "history": self.user_history(user_id) if known else [],
+            "feedback": self.user_feedback(user_id),
         }
         if int(user_id) in self.users.index:
             row = self.users.loc[int(user_id)]
@@ -250,6 +253,30 @@ class RecommenderService:
             profile["age_bucket"] = ""
             profile["preferred_genres"] = ""
         return profile
+
+    def user_feedback(self, user_id: int, limit: int = 20) -> list[dict[str, Any]]:
+        rows = []
+        for event in self.feedback.for_user(user_id, limit=limit):
+            item_id = int(event["item_id"])
+            extra = {
+                "event": event["event"],
+                "timestamp": int(event["timestamp"]),
+            }
+            if item_id in self.items.index:
+                rows.append(self._item_payload(item_id, extra))
+            else:
+                rows.append({"item_id": item_id, **extra})
+        return rows
+
+    def record_feedback(self, user_id: int, item_id: int, event: str) -> dict[str, Any]:
+        if int(item_id) not in self.items.index:
+            raise KeyError(f"unknown item_id {item_id}")
+        recorded = self.feedback.record(user_id, item_id, event)
+        return {
+            "ok": True,
+            "event": recorded,
+            "blocked": int(item_id) in self.feedback.blocked_items(user_id),
+        }
 
     def _explain_fields(
         self,
@@ -361,7 +388,9 @@ class RecommenderService:
         mmr_lambda = min(1.0, max(0.0, float(mmr_lambda)))
         known = user_id in self.store.user_index
         seen = set(self.seen.get(user_id, set())) if known else set()
+        seen.update(self.feedback.blocked_items(user_id))
         history = self.user_history(user_id) if known else []
+        live_feedback = self.user_feedback(user_id)
         pool_size = len(self.store.item_ids)
         requested_retrieve = SETTINGS.retrieve_k if retrieve_k is None else int(retrieve_k)
         requested_retrieve = max(k, min(requested_retrieve, pool_size))
@@ -397,6 +426,7 @@ class RecommenderService:
                 "strategy": "popularity",
                 "message": message,
                 "history": history,
+                "feedback": live_feedback,
                 "candidates": items,
                 "items": items,
                 "baseline": items,
@@ -506,6 +536,7 @@ class RecommenderService:
                 "strategy": strategy,
                 "message": message,
                 "history": history,
+                "feedback": live_feedback,
                 "candidates": candidate_payload,
                 "items": items,
                 "baseline": baseline,

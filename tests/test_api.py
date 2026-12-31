@@ -10,7 +10,12 @@ from twolane.service import RecommenderService
 def client(tmp_path_factory):
     artifacts = tmp_path_factory.mktemp("artifacts")
     train_all(artifacts_dir=artifacts, epochs=1)
-    reset_service(RecommenderService(artifacts_dir=artifacts))
+    reset_service(
+        RecommenderService(
+            artifacts_dir=artifacts,
+            feedback_path=artifacts / "feedback.jsonl",
+        )
+    )
     with TestClient(app) as test_client:
         yield test_client
     reset_service(None)
@@ -224,6 +229,33 @@ def test_explain_endpoint_reports_pool_membership(client: TestClient) -> None:
     cold = client.get("/explain", params={"user_id": 9999, "item_id": 1}).json()
     assert cold["cold_start"] is True
     assert any(factor["name"] == "cold_start" for factor in cold["factors"])
+
+
+def test_feedback_hides_titles_from_later_recommendations(client: TestClient) -> None:
+    first = client.get("/recommend", params={"user_id": 2, "k": 6}).json()
+    target = first["items"][0]["item_id"]
+    posted = client.post("/feedback", json={"user_id": 2, "item_id": target, "event": "hide"})
+    assert posted.status_code == 200
+    assert posted.json()["blocked"] is True
+
+    later = client.get("/recommend", params={"user_id": 2, "k": 6}).json()
+    later_ids = [item["item_id"] for item in later["items"] + later["candidates"] + later["baseline"]]
+    assert target not in later_ids
+    assert later["feedback"]
+    assert later["feedback"][0]["item_id"] == target
+    assert later["feedback"][0]["event"] == "hide"
+
+    listed = client.get("/users/2/feedback")
+    assert listed.status_code == 200
+    assert listed.json()["feedback"][0]["item_id"] == target
+
+    profile = client.get("/users/2").json()
+    assert profile["feedback"][0]["event"] == "hide"
+
+    bad = client.post("/feedback", json={"user_id": 2, "item_id": target, "event": "share"})
+    assert bad.status_code == 400
+    missing = client.post("/feedback", json={"user_id": 2, "item_id": 9999, "event": "like"})
+    assert missing.status_code == 404
 
 
 def test_empty_genre_filter_matches_unfiltered_recommend(client: TestClient) -> None:
