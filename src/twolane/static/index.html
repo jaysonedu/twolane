@@ -18,7 +18,7 @@
       --line: #32352d;
     }
     * { box-sizing: border-box; }
-    html, body { margin: 0; min-height: 100%; }
+    html, body { margin: 0; min-height: 100%; overflow-x: hidden; }
     body {
       font-family: "Bahnschrift", "Segoe UI", sans-serif;
       background:
@@ -84,7 +84,8 @@
       color: var(--paper);
       border: 1px solid #3a3d34;
     }
-    main { padding: 24px 36px 48px; display: grid; gap: 18px; }
+    main { padding: 24px 36px 48px; display: grid; gap: 18px; min-width: 0; }
+    main > * { min-width: 0; max-width: 100%; }
     .status {
       display: flex;
       gap: 18px;
@@ -163,6 +164,8 @@
       display: flex;
       gap: 12px;
       overflow-x: auto;
+      min-width: 0;
+      max-width: 100%;
       padding-bottom: 8px;
     }
     .card {
@@ -203,7 +206,40 @@
     }
     .retrieval .score { color: #1d7d6c; }
     .ranking .score { color: #b3531d; }
-    .history .card, .drawer .card { min-height: 118px; flex-basis: 188px; cursor: pointer; }
+    .history .card, .drawer .card, .catalog .card { min-height: 118px; flex-basis: 188px; cursor: pointer; }
+    .card-actions { display: flex; gap: 6px; }
+    .card-actions button {
+      min-width: 0;
+      padding: 6px 8px;
+      font-size: 11px;
+      letter-spacing: 0.04em;
+      background: #ece4d2;
+      color: var(--ink);
+    }
+    .factors { display: flex; flex-wrap: wrap; gap: 4px; }
+    .factor {
+      font-size: 10px;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: #5c584e;
+      background: #efe7d6;
+      padding: 2px 5px;
+    }
+    .catalog {
+      background: var(--asphalt-2);
+      border: 1px solid var(--line);
+      padding: 16px 18px 14px;
+    }
+    .catalog h2 {
+      margin: 0 0 10px;
+      font-size: 13px;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      font-weight: 600;
+      color: var(--paint);
+    }
+    .catalog-bar { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+    .feedback-rail { margin-top: 10px; }
     .placeholder {
       flex: 1 1 auto;
       min-height: 118px;
@@ -240,12 +276,18 @@
       background: #1b1d18;
       border-left: 3px solid var(--retrieval);
       padding: 22px 20px 28px;
-      transform: translateX(104%);
-      transition: transform 180ms ease;
+      transform: translateX(100%);
+      visibility: hidden;
+      pointer-events: none;
+      transition: transform 180ms ease, visibility 180ms ease;
       z-index: 21;
       overflow: auto;
     }
-    .drawer.open { transform: translateX(0); }
+    .drawer.open {
+      transform: translateX(0);
+      visibility: visible;
+      pointer-events: auto;
+    }
     .drawer h2 { color: var(--retrieval); }
     .drawer .track { flex-direction: column; overflow: visible; }
     .drawer .card { flex-basis: auto; width: 100%; }
@@ -281,6 +323,18 @@
       <label>k
         <input id="k" type="number" min="1" max="20" value="8" />
       </label>
+      <label>Year min
+        <input id="year-min" type="number" min="2014" max="2025" placeholder="any" />
+      </label>
+      <label>Year max
+        <input id="year-max" type="number" min="2014" max="2025" placeholder="any" />
+      </label>
+      <label>Retrieve k
+        <input id="retrieve-k" type="number" min="1" max="64" value="40" />
+      </label>
+      <label>Diversify
+        <input id="diversify" type="checkbox" />
+      </label>
       <button type="submit">Run lanes</button>
     </form>
   </header>
@@ -291,6 +345,19 @@
     <section class="history" id="history-panel">
       <h2>Recent train history</h2>
       <div class="track" id="history"></div>
+      <div class="feedback-rail">
+        <h2>Live feedback</h2>
+        <div class="track" id="feedback"></div>
+      </div>
+    </section>
+    <section class="catalog" id="catalog-panel">
+      <h2>Catalog</h2>
+      <div class="catalog-bar">
+        <input id="catalog-query" type="search" placeholder="Search titles" />
+        <button class="ghost" type="button" id="catalog-search">Search catalog</button>
+      </div>
+      <p class="status" id="catalog-stats"></p>
+      <div class="track" id="catalog"></div>
     </section>
     <section class="lane retrieval" data-lane="Lane 1 · retrieval">
       <div class="track" id="retrieval"></div>
@@ -328,6 +395,9 @@
     const ranking = document.getElementById("ranking");
     const baseline = document.getElementById("baseline");
     const historyTrack = document.getElementById("history");
+    const feedbackTrack = document.getElementById("feedback");
+    const catalogTrack = document.getElementById("catalog");
+    const catalogStats = document.getElementById("catalog-stats");
     const chips = document.getElementById("chips");
     const banner = document.getElementById("banner");
     const status = document.getElementById("status");
@@ -340,6 +410,9 @@
     const similarSeed = document.getElementById("similar-seed");
     let activeGenre = "";
     let catalogGenres = [];
+    let catalogRequestId = 0;
+    let catalogSearchTimer = 0;
+    let similarRequestId = 0;
 
     function escapeHtml(value) {
       return String(value)
@@ -361,7 +434,49 @@
       return `${match}% match`;
     }
 
+    function factorRow(item) {
+      const factors = item.factors || [];
+      if (!factors.length) return "";
+      return `<div class="factors">${factors.slice(0, 4).map(factor => `<span class="factor">${escapeHtml(factor.name)}</span>`).join("")}</div>`;
+    }
+
     function card(item, index) {
+      const why = item.why ? `<div class="why">${escapeHtml(item.why)}</div>` : "";
+      return `<div class="card" data-item-id="${item.item_id}">
+        <div class="rank">#${index + 1} · ${item.year}</div>
+        <h2>${escapeHtml(item.title)}</h2>
+        ${genreChips(item.genres)}
+        ${why}
+        ${factorRow(item)}
+        <div class="card-actions">
+          <button type="button" data-feedback="like" data-item-id="${item.item_id}">Like</button>
+          <button type="button" data-feedback="hide" data-item-id="${item.item_id}">Hide</button>
+        </div>
+        <div class="score">${displayScore(item)}</div>
+      </div>`;
+    }
+
+    function historyCard(item, index) {
+      const rating = item.rating != null ? `<div class="meta">rated ${Number(item.rating).toFixed(1)}</div>` : "";
+      const event = item.event ? `<div class="meta">${escapeHtml(item.event)}</div>` : "";
+      return `<button class="card" type="button" data-item-id="${item.item_id}">
+        ${event}
+        <div class="rank">watched ${index + 1} · ${item.year}</div>
+        <h2>${escapeHtml(item.title)}</h2>
+        ${genreChips(item.genres)}
+        ${rating}
+      </button>`;
+    }
+
+    function catalogCard(item, index) {
+      return `<button class="card" type="button" data-item-id="${item.item_id}">
+        <div class="rank">title ${index + 1} · ${item.year}</div>
+        <h2>${escapeHtml(item.title)}</h2>
+        ${genreChips(item.genres)}
+      </button>`;
+    }
+
+    function similarCard(item, index) {
       const why = item.why ? `<div class="why">${escapeHtml(item.why)}</div>` : "";
       return `<button class="card" type="button" data-item-id="${item.item_id}">
         <div class="rank">#${index + 1} · ${item.year}</div>
@@ -369,16 +484,6 @@
         ${genreChips(item.genres)}
         ${why}
         <div class="score">${displayScore(item)}</div>
-      </button>`;
-    }
-
-    function historyCard(item, index) {
-      const rating = item.rating != null ? `<div class="meta">rated ${Number(item.rating).toFixed(1)}</div>` : "";
-      return `<button class="card" type="button" data-item-id="${item.item_id}">
-        <div class="rank">watched ${index + 1} · ${item.year}</div>
-        <h2>${escapeHtml(item.title)}</h2>
-        ${genreChips(item.genres)}
-        ${rating}
       </button>`;
     }
 
@@ -433,21 +538,38 @@
     }
 
     function closeDrawer() {
+      similarRequestId += 1;
       drawer.classList.remove("open");
       backdrop.classList.remove("open");
       drawer.setAttribute("aria-hidden", "true");
+      similarTitle.textContent = "Similar titles";
+      similarSeed.textContent = "";
+      similarTrack.innerHTML = "";
     }
 
     async function showSimilar(itemId) {
-      const res = await fetch(`/similar?item_id=${itemId}&k=6`);
-      if (!res.ok) return;
-      const data = await res.json();
-      similarTitle.textContent = `Similar to ${data.seed.title}`;
-      similarSeed.textContent = `${data.seed.year} · ${String(data.seed.genres).replaceAll("|", " · ")}`;
-      fill(similarTrack, data.items || [], "No neighbors", "The item tower returned no similar titles.");
+      const requestId = ++similarRequestId;
+      similarTitle.textContent = "Similar titles";
+      similarSeed.textContent = "Loading neighbors…";
+      similarTrack.innerHTML = placeholder("Loading", "Fetching item-tower neighbors.");
       drawer.classList.add("open");
       backdrop.classList.add("open");
       drawer.setAttribute("aria-hidden", "false");
+      const res = await fetch(`/similar?item_id=${itemId}&k=6`);
+      if (requestId !== similarRequestId) return;
+      if (!res.ok) {
+        similarSeed.textContent = "";
+        similarTrack.innerHTML = placeholder("Neighbors unavailable", "The similar-title request failed.");
+        return;
+      }
+      const data = await res.json();
+      if (requestId !== similarRequestId) return;
+      similarTitle.textContent = `Similar to ${data.seed.title}`;
+      similarSeed.textContent = `${data.seed.year} · ${String(data.seed.genres).replaceAll("|", " · ")}`;
+      const neighbors = data.items || [];
+      similarTrack.innerHTML = neighbors.length
+        ? neighbors.map((item, i) => similarCard(item, i)).join("")
+        : placeholder("No neighbors", "The item tower returned no similar titles.");
     }
 
     async function loadMetrics() {
@@ -473,6 +595,13 @@
       const k = Number(document.getElementById("k").value || 8);
       const params = new URLSearchParams({ user_id: String(userId), k: String(k) });
       if (activeGenre) params.set("genre", activeGenre);
+      const yearMin = document.getElementById("year-min").value;
+      const yearMax = document.getElementById("year-max").value;
+      const retrieveK = document.getElementById("retrieve-k").value;
+      if (yearMin) params.set("year_min", yearMin);
+      if (yearMax) params.set("year_max", yearMax);
+      if (retrieveK) params.set("retrieve_k", retrieveK);
+      if (document.getElementById("diversify").checked) params.set("diversify", "true");
       const res = await fetch(`/recommend?${params.toString()}`);
       const data = await res.json();
       setBanner(data);
@@ -484,6 +613,10 @@
       historyTrack.innerHTML = history.length
         ? history.map((item, i) => historyCard(item, i)).join("")
         : placeholder("Cold start", "This visitor has no train history, so both lanes fall back to popularity.");
+      const live = data.feedback || [];
+      feedbackTrack.innerHTML = live.length
+        ? live.map((item, i) => historyCard(item, i)).join("")
+        : placeholder("No live events", "Like or hide a title to record session feedback.");
       const emptyDetail = data.genre
         ? `No unseen ${data.genre} titles were available for this request.`
         : "The catalog returned no titles for this request.";
@@ -502,11 +635,75 @@
       activeGenre = chip.getAttribute("data-genre") || "";
       [...chips.querySelectorAll(".chip")].forEach(node => node.classList.toggle("active", node === chip));
       document.getElementById("controls").requestSubmit();
+      loadCatalog();
     });
+    async function sendFeedback(itemId, eventName) {
+      const cold = document.getElementById("cold").value;
+      const userId = cold ? Number(cold) : Number(userSelect.value);
+      const res = await fetch("/feedback", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ user_id: userId, item_id: Number(itemId), event: eventName }),
+      });
+      if (!res.ok) return;
+      await run();
+    }
+
+    function catalogQuery() {
+      return document.getElementById("catalog-query").value.trim();
+    }
+
+    function titleMatchesQuery(title, query) {
+      if (!query) return true;
+      return String(title).toLowerCase().includes(query.toLowerCase());
+    }
+
+    async function loadCatalog() {
+      const requestId = ++catalogRequestId;
+      const query = catalogQuery();
+      const params = new URLSearchParams({ limit: "8" });
+      if (query) params.set("q", query);
+      if (activeGenre) params.set("genre", activeGenre);
+      const [pageRes, statsRes] = await Promise.all([
+        fetch(`/catalog?${params.toString()}`),
+        fetch("/catalog/stats"),
+      ]);
+      const page = await pageRes.json();
+      const stats = await statsRes.json();
+      if (requestId !== catalogRequestId) return;
+      if (catalogQuery() !== query) return;
+      const items = (page.items || []).filter((item) => titleMatchesQuery(item.title, query));
+      catalogStats.innerHTML = `${stats.n_items} titles · ${stats.n_users} users · years ${stats.year_min}–${stats.year_max} · ${page.total} matches`;
+      catalogTrack.innerHTML = items.length
+        ? items.map((item, i) => catalogCard(item, i)).join("")
+        : placeholder("No catalog matches", "Try another title search or genre chip.");
+    }
+
+    function scheduleCatalogSearch() {
+      window.clearTimeout(catalogSearchTimer);
+      catalogSearchTimer = window.setTimeout(() => { loadCatalog(); }, 120);
+    }
+
     document.body.addEventListener("click", (event) => {
+      const feedbackNode = event.target.closest("[data-feedback]");
+      if (feedbackNode) {
+        event.preventDefault();
+        event.stopPropagation();
+        sendFeedback(feedbackNode.getAttribute("data-item-id"), feedbackNode.getAttribute("data-feedback"));
+        return;
+      }
       const cardNode = event.target.closest("[data-item-id]");
       if (!cardNode) return;
       showSimilar(cardNode.getAttribute("data-item-id"));
+    });
+    document.getElementById("catalog-search").addEventListener("click", loadCatalog);
+    document.getElementById("catalog-query").addEventListener("input", scheduleCatalogSearch);
+    document.getElementById("catalog-query").addEventListener("search", loadCatalog);
+    document.getElementById("catalog-query").addEventListener("keydown", (event) => {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        loadCatalog();
+      }
     });
     function applyQueryParams() {
       const params = new URLSearchParams(window.location.search);
@@ -514,12 +711,17 @@
       if (params.get("cold")) document.getElementById("cold").value = params.get("cold");
       if (params.get("k")) document.getElementById("k").value = params.get("k");
       if (params.get("genre")) activeGenre = params.get("genre");
+      if (params.get("year_min")) document.getElementById("year-min").value = params.get("year_min");
+      if (params.get("year_max")) document.getElementById("year-max").value = params.get("year_max");
+      if (params.get("retrieve_k")) document.getElementById("retrieve-k").value = params.get("retrieve_k");
+      if (params.get("diversify") === "true") document.getElementById("diversify").checked = true;
+      if (params.get("q")) document.getElementById("catalog-query").value = params.get("q");
     }
 
     Promise.all([loadUsers(), loadGenres()]).then(async () => {
       applyQueryParams();
       renderChips(catalogGenres);
-      await run();
+      await Promise.all([run(), loadCatalog()]);
       const similarId = new URLSearchParams(window.location.search).get("similar");
       if (similarId) await showSimilar(similarId);
     });

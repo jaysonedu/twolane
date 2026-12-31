@@ -28,8 +28,17 @@ def test_validate_rejects_duplicate_items_and_orphan_interactions() -> None:
 def test_search_catalog_filters_title_genre_and_year() -> None:
     items = load_sample().items
     page = search_catalog(items, query="lantern", limit=10)
-    assert page["total"] >= 1
-    assert all("lantern" in row["title"].lower() for row in page["items"])
+    titles = [row["title"] for row in page["items"]]
+    assert page["total"] == 2
+    assert titles == ["Lantern District", "Paper Lanterns"]
+    assert all("lantern" in title.lower() for title in titles)
+    assert "The Paper Fox" not in titles
+
+    paper = search_catalog(items, query="paper", limit=10)
+    paper_titles = [row["title"] for row in paper["items"]]
+    assert paper["total"] == 2
+    assert paper_titles == ["Paper Lanterns", "The Paper Fox"]
+    assert all("paper" in title.lower() for title in paper_titles)
 
     drama = search_catalog(items, genre="Drama", year_min=2018, year_max=2020, limit=50)
     assert drama["total"] >= 1

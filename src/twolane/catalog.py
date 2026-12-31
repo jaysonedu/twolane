@@ -58,7 +58,10 @@ def search_catalog(
 
     if query_text:
         titles = frame["title"].astype(str).str.lower()
-        frame = frame.loc[titles.str.contains(query_text, regex=False)]
+        frame = frame.loc[titles.str.contains(query_text, regex=False)].copy()
+        matched = frame["title"].astype(str).str.lower()
+        frame["_prefix"] = matched.str.startswith(query_text).astype(int)
+        frame["_pos"] = matched.str.find(query_text)
     if genre_text:
         wanted = genre_text.lower()
         mask = frame["genres"].map(
@@ -70,7 +73,13 @@ def search_catalog(
     if year_max is not None:
         frame = frame.loc[frame["year"].astype(int) <= int(year_max)]
 
-    frame = frame.sort_values(["year", "item_id"], ascending=[False, True])
+    if query_text:
+        frame = frame.sort_values(
+            ["_prefix", "_pos", "year", "item_id"],
+            ascending=[False, True, False, True],
+        )
+    else:
+        frame = frame.sort_values(["year", "item_id"], ascending=[False, True])
     total = int(len(frame))
     start = max(0, int(offset))
     size = max(1, min(int(limit), 50))

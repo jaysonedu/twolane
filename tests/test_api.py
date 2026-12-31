@@ -38,6 +38,14 @@ def test_health_recommend_metrics_and_cold_start(client: TestClient) -> None:
     assert "twolane" in home.text
     assert "Lane 1" in home.text
     assert "pool.slice(0, data.k || k)" in home.text
+    assert "Search catalog" in home.text
+    assert "diversify" in home.text
+    assert "Live feedback" in home.text
+    assert "data-feedback" in home.text
+    assert "catalogRequestId" in home.text
+    assert "titleMatchesQuery" in home.text
+    assert 'addEventListener("input", scheduleCatalogSearch)' in home.text
+    assert "visibility: hidden" in home.text
 
     known = client.get("/recommend", params={"user_id": 1, "k": 5})
     assert known.status_code == 200
@@ -173,6 +181,17 @@ def test_catalog_search_stats_and_item_detail(client: TestClient) -> None:
     assert search.status_code == 200
     titles = [item["title"] for item in search.json()["items"]]
     assert any("Night Shift" in title for title in titles)
+
+    lantern = client.get("/catalog", params={"q": "lantern", "limit": 8})
+    assert lantern.status_code == 200
+    lantern_body = lantern.json()
+    lantern_titles = [item["title"] for item in lantern_body["items"]]
+    assert lantern_body["query"] == "lantern"
+    assert lantern_body["total"] == 2
+    assert lantern_titles == ["Lantern District", "Paper Lanterns"]
+    assert all("lantern" in title.lower() for title in lantern_titles)
+    assert "The Paper Fox" not in lantern_titles
+    assert "Glass Corridor" not in lantern_titles
 
     detail = client.get("/items/1")
     assert detail.status_code == 200

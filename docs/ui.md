@@ -4,18 +4,19 @@ The page at `/` is a single static file served by FastAPI. It keeps the two-lane
 
 ## Layout
 
-1. Controls choose a known user, an optional unknown id, and `k`.
+1. Controls choose a known user, an optional unknown id, `k`, an optional year window, retrieve width, and an MMR diversify toggle.
 2. Genre chips call `/recommend` again with `genre`. The **All genres** chip omits the filter.
-3. The history rail lists recent train titles from the recommend payload.
-4. Lane 1 shows the top `k` retrieval candidates with cosine mapped to a match percentage. The status line still reports how many candidates the tower retrieved.
-5. Lane 2 shows the ranker's ordered list and rank probability.
-6. The shoulder lists the popularity baseline for the same user and filter.
-7. Clicking a card opens a drawer of `/similar` neighbors from the item tower.
+3. The history rail lists recent train titles. A live-feedback rail lists like, hide, dislike, and click events from this process.
+4. The catalog panel searches titles and reports catalog stats. Typing, Enter, or Search catalog refreshes the cards. A slower earlier catalog response is ignored, and every card title contains the current query. Genre chips also filter this panel.
+5. Lane 1 shows the top `k` retrieval candidates with cosine mapped to a match percentage. The status line still reports how many candidates the tower retrieved.
+6. Lane 2 shows the ranker's ordered list and rank probability. Cards show why-text, factor names, and Like / Hide buttons.
+7. The shoulder lists the popularity baseline for the same user and filter.
+8. Clicking a card opens a drawer of `/similar` neighbors from the item tower. The drawer stays hidden until that click, and Close clears it. Like and Hide post `/feedback` and then rerun the lanes so a hidden title drops out.
 
 ## Empty and cold-start states
 
-Unknown users skip personal history. The history rail explains the cold start, a banner reports the popularity fallback, and both lanes show the same popularity titles. If a genre filter removes every unseen title, each lane shows an empty-state panel instead of a blank track.
+Unknown users skip personal history. The history rail explains the cold start, a banner reports the popularity fallback, and both lanes show the same popularity titles. If a genre or year filter removes every unseen title, each lane shows an empty-state panel instead of a blank track.
 
 ## Query helpers
 
-The UI reads optional query parameters so a reviewer can open a prepared view: `user_id`, `cold`, `k`, `genre`, and `similar`.
+The UI reads optional query parameters so a reviewer can open a prepared view: `user_id`, `cold`, `k`, `genre`, `year_min`, `year_max`, `retrieve_k`, `diversify`, `q`, and `similar`.
