@@ -139,6 +139,38 @@ def test_genre_filter_keeps_matching_titles(client: TestClient) -> None:
             assert "Drama" in names
 
 
+def test_catalog_search_stats_and_item_detail(client: TestClient) -> None:
+    stats = client.get("/catalog/stats")
+    assert stats.status_code == 200
+    body = stats.json()
+    assert body["n_items"] >= 40
+    assert body["n_users"] >= 50
+    assert "Drama" in body["genre_counts"]
+
+    page = client.get("/catalog", params={"genre": "Drama", "limit": 5})
+    assert page.status_code == 200
+    payload = page.json()
+    assert payload["total"] >= 1
+    assert len(payload["items"]) <= 5
+    for item in payload["items"]:
+        assert "Drama" in item["genres"].split("|")
+
+    search = client.get("/catalog", params={"q": "Night Shift"})
+    assert search.status_code == 200
+    titles = [item["title"] for item in search.json()["items"]]
+    assert any("Night Shift" in title for title in titles)
+
+    detail = client.get("/items/1")
+    assert detail.status_code == 200
+    item = detail.json()
+    assert item["item_id"] == 1
+    assert item["title"]
+    assert item["n_train_interactions"] >= 1
+
+    missing = client.get("/items/9999")
+    assert missing.status_code == 404
+
+
 def test_empty_genre_filter_matches_unfiltered_recommend(client: TestClient) -> None:
     plain = client.get("/recommend", params={"user_id": 1, "k": 5}).json()
     empty = client.get("/recommend", params={"user_id": 1, "k": 5, "genre": ""}).json()

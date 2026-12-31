@@ -7,6 +7,7 @@ from typing import Any
 
 import numpy as np
 
+from twolane.catalog import catalog_stats, item_record, search_catalog
 from twolane.config import SETTINGS
 from twolane.explain import (
     cosine_to_match_score,
@@ -77,6 +78,40 @@ class RecommenderService:
 
     def catalog_genres(self) -> list[str]:
         return list(self.store.genres)
+
+    def catalog_page(
+        self,
+        *,
+        query: str | None = None,
+        genre: str | None = None,
+        year_min: int | None = None,
+        year_max: int | None = None,
+        limit: int = 20,
+        offset: int = 0,
+    ) -> dict[str, Any]:
+        page = search_catalog(
+            self.tables["items"],
+            query=query,
+            genre=self.normalize_genre(genre) if genre else None,
+            year_min=year_min,
+            year_max=year_max,
+            limit=limit,
+            offset=offset,
+        )
+        for row in page["items"]:
+            row["popularity"] = self._normalized_popularity(int(row["item_id"]))
+        return page
+
+    def catalog_overview(self) -> dict[str, Any]:
+        return catalog_stats(self.tables["users"], self.tables["items"], self.tables["train"])
+
+    def item_detail(self, item_id: int) -> dict[str, Any]:
+        return item_record(
+            self.items,
+            item_id,
+            popularity=self.popularity,
+            train=self.tables["train"],
+        )
 
     def normalize_genre(self, genre: str | None) -> str | None:
         if genre is None:

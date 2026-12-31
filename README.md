@@ -19,7 +19,7 @@ Given a user's interaction history, return a short ranked list of items they hav
 1. **Prepare** — load `data/sample/` (or optional MovieLens 100k) and split by time.
 2. **Retrieve** — user and item towers, then nearest-neighbor candidate generation.
 3. **Rank** — gradient-boosted second stage on tower score, popularity, and genre overlap.
-4. **Serve** — FastAPI `/recommend`, `/similar`, and a two-lane UI with history, match scores, and why-text.
+4. **Serve** — FastAPI `/recommend`, `/similar`, catalog browse, and a two-lane UI with history, match scores, and why-text.
 
 ```
 user history ──► user tower ──► query vector
@@ -59,6 +59,9 @@ Open [http://127.0.0.1:8000](http://127.0.0.1:8000). Default data is `data/sampl
 | `GET /recommend?user_id=&k=&genre=` | Retrieve, rank, and explain titles. Empty `genre` leaves the list unfiltered. |
 | `GET /users/{id}` | Recent train history, preferred genres, and whether the user is known. |
 | `GET /similar?item_id=&k=` | Item-tower neighbors for a catalog title. |
+| `GET /catalog?q=&genre=&year_min=&year_max=` | Page through titles, optionally filtered by search, genre, or year. |
+| `GET /catalog/stats` | User, item, genre, year, and sparsity counts for the loaded split. |
+| `GET /items/{item_id}` | One catalog title with train popularity and mean rating. |
 | `GET /genres` | Catalog genre names for the UI chips. |
 | `GET /metrics` | Live latency plus offline evaluate files. |
 | `GET /health` | Service readiness. |
@@ -99,7 +102,7 @@ See [docs/ui.md](docs/ui.md) for the dispatch layout, empty states, and query he
 
 ## Design notes
 
-See [docs/design.md](docs/design.md) for the two-tower objective, in-batch negatives, candidate generation versus ranking, metrics, and serving. Split: each user's last interaction is test, the previous one is validation, and earlier events are train.
+See [docs/design.md](docs/design.md) for the two-tower objective, in-batch negatives, candidate generation versus ranking, metrics, and serving. See [docs/catalog.md](docs/catalog.md) for table validation, catalog stats, and browse endpoints. Split: each user's last interaction is test, the previous one is validation, and earlier events are train.
 
 Cold start: if `user_id` is not in the trained catalog, `/recommend` returns the popularity list and sets `cold_start: true`. The UI shows that banner and an empty history rail.
 
@@ -118,10 +121,10 @@ Cold start: if `user_id` is not in the trained catalog, `/recommend` returns the
 ```
 twolane/
   data/sample/          bundled users, items, interactions
-  docs/                 design notes, UI notes, architecture diagram, screenshots
+  docs/                 design notes, catalog notes, UI notes, architecture diagram, screenshots
   scripts/              sample generator and optional MovieLens download
   src/twolane/          package, CLI, FastAPI app, UI
-  tests/                split, metrics, model, retrieval, ranker, explain, API
+  tests/                split, metrics, model, retrieval, ranker, explain, catalog, API
   Dockerfile
   docker-compose.yml
 ```

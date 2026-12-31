@@ -1,0 +1,27 @@
+# Catalog and data
+
+twolane serves a bundled sample catalog of 120 users and 64 original titles. `prepare` validates the tables, writes the time split, and records catalog stats.
+
+## Validation
+
+`load_sample` and `load_movielens` reject:
+
+- duplicate `user_id` or `item_id` values
+- empty item titles
+- interactions that point at unknown users or items
+
+Failed loads raise `ValueError` before any split is written.
+
+## Stats
+
+`python -m twolane prepare` writes `artifacts/processed/catalog_stats.json` with user, item, and interaction counts, genre histogram, year range, sparsity, and mean rating.
+
+`python -m twolane catalog` prints those stats plus a short item page. Optional flags: `--query`, `--genre`, `--limit`.
+
+## Serving
+
+| endpoint | purpose |
+| --- | --- |
+| `GET /catalog?q=&genre=&year_min=&year_max=&limit=&offset=` | Page through the catalog. Empty filters return the full catalog. |
+| `GET /catalog/stats` | Counts, genre histogram, year range, and sparsity for the loaded split. |
+| `GET /items/{item_id}` | Title, genres, year, train popularity, and mean rating. Unknown ids return 404. |

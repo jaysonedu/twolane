@@ -66,6 +66,52 @@ def similar(item_id: int = Query(...), k: int = Query(8, ge=1, le=40)) -> JSONRe
     return JSONResponse(payload)
 
 
+@app.get("/catalog")
+def catalog(
+    q: str | None = Query(None),
+    genre: str | None = Query(None),
+    year_min: int | None = Query(None),
+    year_max: int | None = Query(None),
+    limit: int = Query(20, ge=1, le=50),
+    offset: int = Query(0, ge=0),
+) -> JSONResponse:
+    try:
+        service = get_service()
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    return JSONResponse(
+        service.catalog_page(
+            query=q,
+            genre=genre,
+            year_min=year_min,
+            year_max=year_max,
+            limit=limit,
+            offset=offset,
+        )
+    )
+
+
+@app.get("/catalog/stats")
+def catalog_stats_endpoint() -> dict:
+    try:
+        service = get_service()
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    return service.catalog_overview()
+
+
+@app.get("/items/{item_id}")
+def item_detail(item_id: int) -> dict:
+    try:
+        service = get_service()
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    try:
+        return service.item_detail(item_id)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
 @app.get("/genres")
 def genres() -> dict[str, list[str]]:
     try:
