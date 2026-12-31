@@ -44,12 +44,26 @@ def recommend(
     user_id: int = Query(...),
     k: int = Query(10, ge=1, le=40),
     genre: str | None = Query(None),
+    year_min: int | None = Query(None),
+    year_max: int | None = Query(None),
+    retrieve_k: int | None = Query(None, ge=1, le=200),
+    diversify: bool = Query(False),
+    mmr_lambda: float = Query(0.7, ge=0.0, le=1.0),
 ) -> JSONResponse:
     try:
         service = get_service()
     except FileNotFoundError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
-    payload = service.recommend(user_id=user_id, k=k, genre=genre)
+    payload = service.recommend(
+        user_id=user_id,
+        k=k,
+        genre=genre,
+        year_min=year_min,
+        year_max=year_max,
+        retrieve_k=retrieve_k,
+        diversify=diversify,
+        mmr_lambda=mmr_lambda,
+    )
     return JSONResponse(payload)
 
 
