@@ -78,6 +78,98 @@ def why_recommended(
     return f"{lead}; " + "; ".join(reasons[1:-1]) + f"; and {reasons[-1]}."
 
 
+def explanation_factors(
+    item_genres: str | list[str],
+    history_genres: set[str],
+    preferred_genres: set[str] | None = None,
+    *,
+    tower_match: float | None = None,
+    popularity: float | None = None,
+    genre_overlap: float | None = None,
+    ranker_score: float | None = None,
+    cold_start: bool = False,
+    already_seen: bool = False,
+) -> list[dict[str, float | str]]:
+    genres = item_genres if isinstance(item_genres, list) else split_genres(item_genres)
+    preferred = preferred_genres or set()
+    factors: list[dict[str, float | str]] = []
+    if already_seen:
+        factors.append(
+            {
+                "name": "already_seen",
+                "value": 1.0,
+                "detail": "This title is already in the user's train history.",
+            }
+        )
+    if cold_start:
+        factors.append(
+            {
+                "name": "cold_start",
+                "value": 1.0,
+                "detail": "Unknown user; the service falls back to catalog popularity.",
+            }
+        )
+    shared_history = [genre for genre in genres if genre in history_genres]
+    if shared_history:
+        factors.append(
+            {
+                "name": "history_genre",
+                "value": len(shared_history) / max(len(genres), 1),
+                "detail": f"Shares {join_genres(shared_history)} with titles already watched.",
+            }
+        )
+    shared_pref = [genre for genre in genres if genre in preferred]
+    if shared_pref:
+        factors.append(
+            {
+                "name": "preferred_genre",
+                "value": len(shared_pref) / max(len(genres), 1),
+                "detail": f"Matches preferred {join_genres(shared_pref)}.",
+            }
+        )
+    if tower_match is not None:
+        factors.append(
+            {
+                "name": "tower_match",
+                "value": unit_interval(tower_match),
+                "detail": "Two-tower cosine mapped onto a unit match score.",
+            }
+        )
+    if genre_overlap is not None:
+        factors.append(
+            {
+                "name": "genre_overlap",
+                "value": unit_interval(genre_overlap),
+                "detail": "Overlap between the user's preferred genres and this title.",
+            }
+        )
+    if popularity is not None:
+        factors.append(
+            {
+                "name": "popularity",
+                "value": unit_interval(popularity),
+                "detail": "Train-set popularity relative to the most watched title.",
+            }
+        )
+    if ranker_score is not None:
+        factors.append(
+            {
+                "name": "ranker_score",
+                "value": unit_interval(ranker_score),
+                "detail": "Second-stage ranker probability for this candidate.",
+            }
+        )
+    if not factors:
+        factors.append(
+            {
+                "name": "candidate_pool",
+                "value": 0.0,
+                "detail": "Selected from the candidate pool for this request.",
+            }
+        )
+    return factors
+
+
 def why_similar(
     seed_title: str,
     seed_genres: str | list[str],
