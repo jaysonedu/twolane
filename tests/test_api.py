@@ -99,6 +99,8 @@ def test_ranked_items_include_why_text(client: TestClient) -> None:
         assert why.strip()
         assert why.endswith(".")
         assert "TODO" not in why
+        assert item["factors"]
+        assert all("name" in factor and "detail" in factor for factor in item["factors"])
 
     cold = client.get("/recommend", params={"user_id": 9999, "k": 5}).json()
     for item in cold["items"]:
@@ -196,6 +198,32 @@ def test_diversify_returns_k_items_and_diversity_score(client: TestClient) -> No
     assert 0.0 <= float(mixed["diversity"]) <= 1.0
     assert [item["item_id"] for item in plain["items"]]
     assert mixed["strategy"] == plain["strategy"]
+
+
+def test_explain_endpoint_reports_pool_membership(client: TestClient) -> None:
+    rec = client.get("/recommend", params={"user_id": 1, "k": 5}).json()
+    item_id = rec["items"][0]["item_id"]
+    explained = client.get("/explain", params={"user_id": 1, "item_id": item_id})
+    assert explained.status_code == 200
+    body = explained.json()
+    assert body["item_id"] == item_id
+    assert body["known_user"] is True
+    assert body["already_seen"] is False
+    assert body["why"].endswith(".")
+    assert body["factors"]
+    assert "tower_score" in body
+    assert body["neighbors"]
+
+    seen_id = rec["history"][0]["item_id"]
+    seen = client.get("/explain", params={"user_id": 1, "item_id": seen_id}).json()
+    assert seen["already_seen"] is True
+
+    missing = client.get("/explain", params={"user_id": 1, "item_id": 9999})
+    assert missing.status_code == 404
+
+    cold = client.get("/explain", params={"user_id": 9999, "item_id": 1}).json()
+    assert cold["cold_start"] is True
+    assert any(factor["name"] == "cold_start" for factor in cold["factors"])
 
 
 def test_empty_genre_filter_matches_unfiltered_recommend(client: TestClient) -> None:

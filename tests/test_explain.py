@@ -1,5 +1,6 @@
 from twolane.explain import (
     cosine_to_match_score,
+    explanation_factors,
     match_percent,
     unit_interval,
     why_recommended,
@@ -46,6 +47,26 @@ def test_why_text_for_cold_start_mentions_popularity() -> None:
     )
     assert "popular" in text.lower() or "favorite" in text.lower()
     assert "history" in text.lower()
+
+
+def test_explanation_factors_include_history_and_tower() -> None:
+    factors = explanation_factors(
+        "Drama|Animation",
+        {"Drama"},
+        {"Animation"},
+        tower_match=0.81,
+        popularity=0.4,
+        genre_overlap=0.5,
+        ranker_score=0.66,
+    )
+    names = [factor["name"] for factor in factors]
+    assert "history_genre" in names
+    assert "preferred_genre" in names
+    assert "tower_match" in names
+    assert "ranker_score" in names
+    for factor in factors:
+        assert 0.0 <= float(factor["value"]) <= 1.0
+        assert str(factor["detail"]).strip()
 
 
 def test_why_similar_mentions_seed_title_and_shared_genre() -> None:
