@@ -4,7 +4,7 @@ The page at `/` is a single static file served by FastAPI. It keeps the two-lane
 
 ## Layout
 
-1. Controls choose a known user, an optional unknown id, `k`, an optional year window, retrieve width, and an MMR diversify toggle.
+1. Controls choose a known user, an optional unknown id, `k`, an optional year window, retrieve width, and an MMR diversify toggle. Export JSON and Export CSV download the current ranked list.
 2. Genre chips call `/recommend` again with `genre`. The **All genres** chip omits the filter.
 3. The history rail lists recent train titles. A live-feedback rail lists like, hide, dislike, and click events from this process. A recommendation-history rail lists the lists this process has already served for the current user.
 4. The compare panel ranks two chosen users and reports shared train titles, shared ranked titles, and genre overlap.

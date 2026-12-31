@@ -336,6 +336,8 @@
         <input id="diversify" type="checkbox" />
       </label>
       <button type="submit">Run lanes</button>
+      <button class="ghost" type="button" id="export-json">Export JSON</button>
+      <button class="ghost" type="button" id="export-csv">Export CSV</button>
     </form>
   </header>
   <main>
@@ -710,7 +712,41 @@
       await loadMetrics();
     }
 
+    function exportParams(format) {
+      const cold = document.getElementById("cold").value;
+      const userId = cold ? Number(cold) : Number(userSelect.value);
+      const k = Number(document.getElementById("k").value || 8);
+      const params = new URLSearchParams({ user_id: String(userId), k: String(k), format });
+      if (activeGenre) params.set("genre", activeGenre);
+      const yearMin = document.getElementById("year-min").value;
+      const yearMax = document.getElementById("year-max").value;
+      const retrieveK = document.getElementById("retrieve-k").value;
+      if (yearMin) params.set("year_min", yearMin);
+      if (yearMax) params.set("year_max", yearMax);
+      if (retrieveK) params.set("retrieve_k", retrieveK);
+      if (document.getElementById("diversify").checked) params.set("diversify", "true");
+      return params;
+    }
+
+    async function downloadExport(format) {
+      const res = await fetch(`/recommend/export?${exportParams(format).toString()}`);
+      if (!res.ok) {
+        status.textContent = "Export failed.";
+        return;
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `twolane-recommendations.${format}`;
+      link.click();
+      URL.revokeObjectURL(url);
+      status.textContent = `Downloaded ${format.toUpperCase()} export for the current lanes.`;
+    }
+
     document.getElementById("controls").addEventListener("submit", run);
+    document.getElementById("export-json").addEventListener("click", () => downloadExport("json"));
+    document.getElementById("export-csv").addEventListener("click", () => downloadExport("csv"));
     document.getElementById("close-drawer").addEventListener("click", closeDrawer);
     backdrop.addEventListener("click", closeDrawer);
     chips.addEventListener("click", (event) => {

@@ -57,6 +57,7 @@ Open [http://127.0.0.1:8000](http://127.0.0.1:8000). Default data is `data/sampl
 | endpoint | purpose |
 | --- | --- |
 | `GET /recommend?user_id=&k=&genre=&year_min=&year_max=&retrieve_k=&diversify=` | Retrieve, rank, and explain titles. Empty filters leave the list unfiltered. `diversify=true` applies MMR after ranking. |
+| `GET /recommend/export?user_id=&k=&format=` | Download the ranked list as JSON or CSV. |
 | `GET /explain?user_id=&item_id=` | Factor breakdown for one catalog title, including pool membership and neighbors. |
 | `GET /users/{id}` | Recent train history, live feedback, preferred genres, and whether the user is known. |
 | `GET /users/{id}/feedback` | Live like, hide, dislike, and click events for that user. |
@@ -73,7 +74,7 @@ Open [http://127.0.0.1:8000](http://127.0.0.1:8000). Default data is `data/sampl
 | `GET /ready` | Artifact and processed-data checks. Returns 503 when a file is missing. |
 | `POST /recommend/batch` | Score up to 16 users with the same ranking options as `/recommend`. |
 
-Each recommended item keeps the raw model score for debugging and adds `match_score` in `[0, 1]`, `match_percent`, a short `why` string, and a `factors` list. See [docs/explanations.md](docs/explanations.md). Live events are documented in [docs/feedback.md](docs/feedback.md). Served lists are documented in [docs/recommendation-history.md](docs/recommendation-history.md). Two-user comparison is documented in [docs/compare.md](docs/compare.md). Serving operations are in [docs/serving.md](docs/serving.md). Every response carries `X-Request-ID`.
+Each recommended item keeps the raw model score for debugging and adds `match_score` in `[0, 1]`, `match_percent`, a short `why` string, and a `factors` list. See [docs/explanations.md](docs/explanations.md). Live events are documented in [docs/feedback.md](docs/feedback.md). Served lists are documented in [docs/recommendation-history.md](docs/recommendation-history.md). Two-user comparison is documented in [docs/compare.md](docs/compare.md). List export is documented in [docs/export.md](docs/export.md). Serving operations are in [docs/serving.md](docs/serving.md). Every response carries `X-Request-ID`.
 
 Docker:
 
