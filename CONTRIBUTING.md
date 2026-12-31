@@ -18,13 +18,11 @@ source .venv/bin/activate
 pip install -e ".[dev]"
 ```
 
-The package install lands with the training code. Until then, documentation-only changes do not need a virtualenv.
-
 ## Workflow
 
 1. Branch from `main`.
 2. Keep commits small and use conventional prefixes (`feat:`, `docs:`, `test:`, `ci:`).
-3. Run `pytest` before opening a pull request once tests exist.
+3. Run `python -m pytest` before opening a pull request.
 4. Describe what changed and how you checked it.
 
 ## Data

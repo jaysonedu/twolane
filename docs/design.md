@@ -16,7 +16,11 @@ To be written: retrieval returns a wider set; the ranker reorders with tower sco
 
 ## Split and metrics
 
-To be written: time-based or leave-one-out split, Recall@k, NDCG@k, and coverage.
+Each user's interactions are sorted by timestamp. If the user has at least three events, the last event is test, the previous event is validation, and the rest are train. Users with shorter histories stay in train so every evaluated user has history.
+
+Recall@k is the fraction of held-out items recovered in the top-k list. With one held-out item this is a hit rate. NDCG@k uses binary gains and log2 discount. Coverage@k is the share of the catalog that appears in anyone's top-k list.
+
+The popularity baseline ranks unseen items by train interaction count, with mean rating as a tiny tie-break.
 
 ## Serving
 
