@@ -19,6 +19,7 @@ htmlcov/
 .tox/
 
 # Training artifacts (keep a tiny committed demo if present)
+artifacts/processed/
 artifacts/*.pt
 artifacts/*.pkl
 artifacts/*.joblib
