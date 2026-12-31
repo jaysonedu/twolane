@@ -22,6 +22,10 @@ Recall@k is the fraction of held-out items recovered in the top-k list. With one
 
 The popularity baseline ranks unseen items by train interaction count, with mean rating as a tiny tie-break.
 
+## Catalog
+
+Prepare validates ids, titles, and interaction foreign keys, then writes catalog stats next to the split. Serving can page the catalog by title search, genre, and year so a reviewer can inspect the item table without training a new model.
+
 ## Serving
 
 `python -m twolane serve` loads `two_tower.pt`, `item_index.npz`, and `ranker.joblib`. `GET /recommend?user_id=&k=&genre=` retrieves candidates, ranks them, and returns item cards plus the popularity baseline for comparison. An empty genre filter leaves the ranked list unchanged. `GET /users/{id}` returns recent train history. `GET /similar?item_id=&k=` searches the item-tower index for neighbors of a catalog title.
