@@ -6,7 +6,7 @@
 
 Two-lane recommender: retrieve with a two-tower model, rank the candidates, then serve the list.
 
-A reviewer can train on the bundled sample, request recommendations for a user, and inspect ranked items next to offline metrics.
+A reviewer can train on the bundled sample, inspect a user's train history, request explained recommendations, filter by genre, and open item-tower neighbors from any card.
 
 ## Problem
 
@@ -19,7 +19,7 @@ Given a user's interaction history, return a short ranked list of items they hav
 1. **Prepare** — load `data/sample/` (or optional MovieLens 100k) and split by time.
 2. **Retrieve** — user and item towers, then nearest-neighbor candidate generation.
 3. **Rank** — gradient-boosted second stage on tower score, popularity, and genre overlap.
-4. **Serve** — FastAPI `/recommend` and a two-lane UI.
+4. **Serve** — FastAPI `/recommend`, `/similar`, and a two-lane UI with history, match scores, and why-text.
 
 ```
 user history ──► user tower ──► query vector
@@ -52,6 +52,19 @@ python -m twolane serve
 
 Open [http://127.0.0.1:8000](http://127.0.0.1:8000). Default data is `data/sample/` and works offline. Optional MovieLens 100k: `python scripts/download_movielens.py`, then `python -m twolane prepare --source movielens`.
 
+## Serving API
+
+| endpoint | purpose |
+| --- | --- |
+| `GET /recommend?user_id=&k=&genre=` | Retrieve, rank, and explain titles. Empty `genre` leaves the list unfiltered. |
+| `GET /users/{id}` | Recent train history, preferred genres, and whether the user is known. |
+| `GET /similar?item_id=&k=` | Item-tower neighbors for a catalog title. |
+| `GET /genres` | Catalog genre names for the UI chips. |
+| `GET /metrics` | Live latency plus offline evaluate files. |
+| `GET /health` | Service readiness. |
+
+Each recommended item keeps the raw model score for debugging and adds `match_score` in `[0, 1]`, `match_percent`, and a short `why` string.
+
 Docker:
 
 ```powershell
@@ -64,7 +77,7 @@ docker compose up --build
 
 ## Results
 
-Leave-one-out by time on the bundled sample, k=10, from `python -m twolane evaluate --model all` after training:
+Leave-one-out by time on the bundled sample, k=10, from `python -m twolane evaluate --model all` on the trained sample artifacts:
 
 | model | Recall@10 | NDCG@10 | coverage@10 |
 | --- | ---: | ---: | ---: |
@@ -72,13 +85,25 @@ Leave-one-out by time on the bundled sample, k=10, from `python -m twolane evalu
 | two-tower | 0.433 | 0.232 | 1.000 |
 | two-tower + ranker | 0.467 | 0.251 | 1.000 |
 
-On this machine, `/recommend` latency after 33 requests was about **60 ms p50** and **83 ms p95**. `GET /metrics` reports live p50/p95 for the current process.
+`GET /metrics` reports live p50/p95 for the current process after `/recommend` traffic.
+
+## UI
+
+![twolane dispatch UI](docs/images/dispatch.png)
+
+The dispatch view keeps the two-lane layout: retrieval on lane 1, ranking on lane 2, and a popularity shoulder for comparison. A history rail shows recent train titles. Genre chips filter every lane. Lane 1 shows the top `k` retrieved titles and the status line reports the full candidate-pool size. Cards show match or rank percentages plus a why-line. Clicking a title opens a drawer of item-tower neighbors. Unknown users get a cold-start banner and a popularity fallback.
+
+![similar-items drawer](docs/images/similar.png)
+
+See [docs/ui.md](docs/ui.md) for the dispatch layout, empty states, and query helpers.
 
 ## Design notes
 
 See [docs/design.md](docs/design.md) for the two-tower objective, in-batch negatives, candidate generation versus ranking, metrics, and serving. Split: each user's last interaction is test, the previous one is validation, and earlier events are train.
 
-Cold start: if `user_id` is not in the trained catalog, `/recommend` returns the popularity list and sets `cold_start: true`. The UI shows that banner.
+Cold start: if `user_id` is not in the trained catalog, `/recommend` returns the popularity list and sets `cold_start: true`. The UI shows that banner and an empty history rail.
+
+![cold-start fallback](docs/images/cold-start.png)
 
 ## Limitations
 
@@ -93,10 +118,10 @@ Cold start: if `user_id` is not in the trained catalog, `/recommend` returns the
 ```
 twolane/
   data/sample/          bundled users, items, interactions
-  docs/                 design notes and architecture diagram
+  docs/                 design notes, UI notes, architecture diagram, screenshots
   scripts/              sample generator and optional MovieLens download
   src/twolane/          package, CLI, FastAPI app, UI
-  tests/                split, metrics, model, retrieval, ranker, API
+  tests/                split, metrics, model, retrieval, ranker, explain, API
   Dockerfile
   docker-compose.yml
 ```

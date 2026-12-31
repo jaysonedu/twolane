@@ -25,6 +25,7 @@ def test_health_recommend_metrics_and_cold_start(client: TestClient) -> None:
     assert home.status_code == 200
     assert "twolane" in home.text
     assert "Lane 1" in home.text
+    assert "pool.slice(0, data.k || k)" in home.text
 
     known = client.get("/recommend", params={"user_id": 1, "k": 5})
     assert known.status_code == 200

@@ -15,6 +15,7 @@
       --ink: #1c1b17;
       --muted: #9a9588;
       --cold: #d96b6b;
+      --line: #32352d;
     }
     * { box-sizing: border-box; }
     html, body { margin: 0; min-height: 100%; }
@@ -30,7 +31,7 @@
       justify-content: space-between;
       align-items: flex-end;
       gap: 24px;
-      padding: 28px 36px 12px;
+      padding: 28px 36px 16px;
       border-bottom: 3px solid var(--paint);
     }
     .mark {
@@ -47,6 +48,13 @@
     }
     h1 span { color: var(--retrieval); }
     h1 em { color: var(--ranking); font-style: normal; }
+    .lede {
+      margin: 8px 0 0;
+      max-width: 420px;
+      color: var(--muted);
+      font-size: 14px;
+      line-height: 1.4;
+    }
     .controls {
       display: flex;
       gap: 12px;
@@ -71,7 +79,12 @@
       letter-spacing: 0.06em;
       text-transform: uppercase;
     }
-    main { padding: 24px 36px 48px; display: grid; gap: 22px; }
+    button.ghost {
+      background: transparent;
+      color: var(--paper);
+      border: 1px solid #3a3d34;
+    }
+    main { padding: 24px 36px 48px; display: grid; gap: 18px; }
     .status {
       display: flex;
       gap: 18px;
@@ -87,12 +100,50 @@
       background: #2a1d1d;
       color: #f0d0d0;
     }
+    .banner.info {
+      border-left-color: var(--paint);
+      background: #2a271c;
+      color: #f3e6bf;
+    }
+    .chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .chip {
+      border: 1px solid #3a3d34;
+      background: var(--asphalt-2);
+      color: var(--paper);
+      padding: 7px 11px;
+      min-width: 0;
+      letter-spacing: 0.04em;
+      text-transform: none;
+      font-weight: 500;
+    }
+    .chip.active {
+      background: var(--paint);
+      color: var(--ink);
+      border-color: var(--paint);
+    }
+    .history, .empty-panel {
+      background: var(--asphalt-2);
+      border: 1px solid var(--line);
+      padding: 16px 18px 14px;
+    }
+    .history h2, .empty-panel h2, .drawer h2 {
+      margin: 0 0 10px;
+      font-size: 13px;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      font-weight: 600;
+    }
+    .history h2 { color: var(--paint); }
     .lane {
       position: relative;
       background:
         repeating-linear-gradient(90deg, transparent 0 28px, rgba(230,193,90,0.18) 28px 46px) center 18px / 100% 4px no-repeat,
         var(--asphalt-2);
-      border: 1px solid #32352d;
+      border: 1px solid var(--line);
       padding: 36px 18px 18px;
       overflow: hidden;
     }
@@ -115,16 +166,20 @@
       padding-bottom: 8px;
     }
     .card {
-      flex: 0 0 210px;
+      flex: 0 0 220px;
       background: var(--paper);
       color: var(--ink);
       padding: 14px 14px 12px;
-      min-height: 148px;
+      min-height: 210px;
       display: grid;
       align-content: start;
       gap: 8px;
       box-shadow: 6px 6px 0 rgba(0,0,0,0.25);
+      cursor: pointer;
+      border: 0;
+      text-align: left;
     }
+    .card:focus-visible { outline: 3px solid var(--paint); outline-offset: 2px; }
     .card .rank {
       font-size: 11px;
       letter-spacing: 0.16em;
@@ -134,54 +189,76 @@
     .card h2 { margin: 0; font-size: 18px; line-height: 1.2; }
     .meta { font-size: 12px; color: #5c584e; }
     .why { font-size: 12px; color: #3f3c34; line-height: 1.35; }
+    .genre-row { display: flex; flex-wrap: wrap; gap: 4px; }
+    .mini-chip {
+      font-size: 11px;
+      padding: 2px 6px;
+      background: #e7e0cf;
+      color: #3f3c34;
+    }
     .score {
       margin-top: auto;
       font-variant-numeric: tabular-nums;
       font-weight: 700;
     }
-    .history {
-      background: var(--asphalt-2);
-      border: 1px solid #32352d;
-      padding: 16px 18px;
-    }
-    .history h2 {
-      margin: 0 0 10px;
-      font-size: 13px;
-      letter-spacing: 0.18em;
-      text-transform: uppercase;
-      color: var(--paint);
-      font-weight: 600;
-    }
-    .history .track { padding-bottom: 0; }
-    .history .card { min-height: 112px; flex-basis: 180px; }
-    .card { cursor: pointer; }
-    .similar {
-      display: none;
-      background: var(--asphalt-2);
-      border: 1px solid #32352d;
-      padding: 16px 18px;
-    }
-    .similar.open { display: block; }
-    .similar h2 {
-      margin: 0 0 10px;
-      font-size: 13px;
-      letter-spacing: 0.18em;
-      text-transform: uppercase;
-      color: var(--retrieval);
-      font-weight: 600;
-    }
     .retrieval .score { color: #1d7d6c; }
     .ranking .score { color: #b3531d; }
+    .history .card, .drawer .card { min-height: 118px; flex-basis: 188px; cursor: pointer; }
+    .placeholder {
+      flex: 1 1 auto;
+      min-height: 118px;
+      border: 1px dashed #4a4d44;
+      color: var(--muted);
+      padding: 18px;
+      display: grid;
+      align-content: center;
+      gap: 6px;
+    }
+    .placeholder strong { color: var(--paper); }
     .compare {
       display: grid;
-      grid-template-columns: 1fr;
+      grid-template-columns: 1.4fr 0.8fr;
       gap: 18px;
     }
     table { width: 100%; border-collapse: collapse; font-size: 14px; }
-    th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid #32352d; }
+    th, td { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--line); }
     th { color: var(--muted); font-weight: 500; }
+    .drawer-backdrop {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(10, 11, 9, 0.55);
+      z-index: 20;
+    }
+    .drawer-backdrop.open { display: block; }
+    .drawer {
+      position: fixed;
+      top: 0;
+      right: 0;
+      width: min(420px, 100%);
+      height: 100%;
+      background: #1b1d18;
+      border-left: 3px solid var(--retrieval);
+      padding: 22px 20px 28px;
+      transform: translateX(104%);
+      transition: transform 180ms ease;
+      z-index: 21;
+      overflow: auto;
+    }
+    .drawer.open { transform: translateX(0); }
+    .drawer h2 { color: var(--retrieval); }
+    .drawer .track { flex-direction: column; overflow: visible; }
+    .drawer .card { flex-basis: auto; width: 100%; }
+    .drawer-head {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      align-items: start;
+      margin-bottom: 12px;
+    }
     @media (max-width: 900px) {
       header, main { padding-left: 18px; padding-right: 18px; }
+      header { flex-direction: column; align-items: stretch; }
       h1 { font-size: 32px; }
       .compare { grid-template-columns: 1fr; }
     }
@@ -192,6 +269,7 @@
     <div>
       <div class="mark">Jason Q. Qin · recommender</div>
       <h1>two<span>lane</span> <em>dispatch</em></h1>
+      <p class="lede">Lane 1 retrieves with the two-tower index. Lane 2 ranks those candidates. Click a title to open item-tower neighbors.</p>
     </div>
     <form class="controls" id="controls">
       <label>User
@@ -203,17 +281,13 @@
       <label>k
         <input id="k" type="number" min="1" max="20" value="8" />
       </label>
-      <label>Genre
-        <select id="genre">
-          <option value="">All genres</option>
-        </select>
-      </label>
       <button type="submit">Run lanes</button>
     </form>
   </header>
   <main>
     <div class="banner" id="banner"></div>
     <div class="status" id="status">Load a user to send a request down both lanes.</div>
+    <div class="chips" id="chips" aria-label="Genre filters"></div>
     <section class="history" id="history-panel">
       <h2>Recent train history</h2>
       <div class="track" id="history"></div>
@@ -223,10 +297,6 @@
     </section>
     <section class="lane ranking" data-lane="Lane 2 · ranking">
       <div class="track" id="ranking"></div>
-    </section>
-    <section class="similar" id="similar-panel">
-      <h2 id="similar-title">Similar titles</h2>
-      <div class="track" id="similar"></div>
     </section>
     <div class="compare">
       <section class="lane baseline" data-lane="Shoulder · popularity baseline">
@@ -241,46 +311,112 @@
       </section>
     </div>
   </main>
+  <div class="drawer-backdrop" id="backdrop"></div>
+  <aside class="drawer" id="drawer" aria-hidden="true">
+    <div class="drawer-head">
+      <div>
+        <h2 id="similar-title">Similar titles</h2>
+        <p class="status" id="similar-seed"></p>
+      </div>
+      <button class="ghost" type="button" id="close-drawer">Close</button>
+    </div>
+    <div class="track" id="similar"></div>
+  </aside>
   <script>
     const userSelect = document.getElementById("user");
     const retrieval = document.getElementById("retrieval");
     const ranking = document.getElementById("ranking");
     const baseline = document.getElementById("baseline");
     const historyTrack = document.getElementById("history");
-    const similarPanel = document.getElementById("similar-panel");
-    const similarTrack = document.getElementById("similar");
-    const similarTitle = document.getElementById("similar-title");
-    const genreSelect = document.getElementById("genre");
+    const chips = document.getElementById("chips");
     const banner = document.getElementById("banner");
     const status = document.getElementById("status");
     const metricsBody = document.getElementById("metrics");
     const latencyEl = document.getElementById("latency");
+    const drawer = document.getElementById("drawer");
+    const backdrop = document.getElementById("backdrop");
+    const similarTrack = document.getElementById("similar");
+    const similarTitle = document.getElementById("similar-title");
+    const similarSeed = document.getElementById("similar-seed");
+    let activeGenre = "";
+    let catalogGenres = [];
+
+    function escapeHtml(value) {
+      return String(value)
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;")
+        .replaceAll('"', "&quot;");
+    }
+
+    function genreChips(genres) {
+      return `<div class="genre-row">${String(genres).split("|").filter(Boolean).map(name => `<span class="mini-chip">${escapeHtml(name)}</span>`).join("")}</div>`;
+    }
+
+    function displayScore(item) {
+      if (item.lane === "ranking") {
+        return `${Math.round(Number(item.score ?? 0) * 100)}% rank`;
+      }
+      const match = item.match_percent ?? Math.round(Number(item.match_score ?? 0) * 100);
+      return `${match}% match`;
+    }
 
     function card(item, index) {
-      const match = item.match_percent ?? Math.round(Number(item.match_score ?? 0) * 100);
-      const why = item.why ? `<div class="why">${item.why}</div>` : "";
-      return `<article class="card" data-item-id="${item.item_id}">
+      const why = item.why ? `<div class="why">${escapeHtml(item.why)}</div>` : "";
+      return `<button class="card" type="button" data-item-id="${item.item_id}">
         <div class="rank">#${index + 1} · ${item.year}</div>
-        <h2>${item.title}</h2>
-        <div class="meta">${item.genres.replaceAll("|", " · ")}</div>
+        <h2>${escapeHtml(item.title)}</h2>
+        ${genreChips(item.genres)}
         ${why}
-        <div class="score">${match}% match</div>
-      </article>`;
+        <div class="score">${displayScore(item)}</div>
+      </button>`;
     }
 
     function historyCard(item, index) {
-      const rating = item.rating != null ? ` · ${Number(item.rating).toFixed(1)}` : "";
-      return `<article class="card">
+      const rating = item.rating != null ? `<div class="meta">rated ${Number(item.rating).toFixed(1)}</div>` : "";
+      return `<button class="card" type="button" data-item-id="${item.item_id}">
         <div class="rank">watched ${index + 1} · ${item.year}</div>
-        <h2>${item.title}</h2>
-        <div class="meta">${item.genres.replaceAll("|", " · ")}${rating}</div>
-      </article>`;
+        <h2>${escapeHtml(item.title)}</h2>
+        ${genreChips(item.genres)}
+        ${rating}
+      </button>`;
     }
 
-    function fill(node, items) {
+    function placeholder(title, detail) {
+      return `<div class="placeholder"><strong>${escapeHtml(title)}</strong><span>${escapeHtml(detail)}</span></div>`;
+    }
+
+    function fill(node, items, emptyTitle, emptyDetail) {
       node.innerHTML = items.length
         ? items.map((item, i) => card(item, i)).join("")
-        : `<article class="card"><div class="rank">empty lane</div><h2>No titles</h2><div class="meta">Nothing matched this request.</div></article>`;
+        : placeholder(emptyTitle, emptyDetail);
+    }
+
+    function setBanner(data) {
+      const cold = Boolean(data.cold_start);
+      const message = data.message || "";
+      banner.className = "banner" + (cold ? "" : " info");
+      if (cold) {
+        banner.style.display = "block";
+        banner.textContent = message || "Unknown user; falling back to popularity.";
+        return;
+      }
+      if (message) {
+        banner.style.display = "block";
+        banner.textContent = message;
+        return;
+      }
+      banner.style.display = "none";
+      banner.textContent = "";
+    }
+
+    function renderChips(genres) {
+      const names = ["", ...(genres || [])];
+      chips.innerHTML = names.map(name => {
+        const label = name || "All genres";
+        const active = name === activeGenre ? " active" : "";
+        return `<button class="chip${active}" type="button" data-genre="${escapeHtml(name)}">${escapeHtml(label)}</button>`;
+      }).join("");
     }
 
     async function loadUsers() {
@@ -292,8 +428,14 @@
     async function loadGenres() {
       const res = await fetch("/genres");
       const data = await res.json();
-      const options = (data.genres || []).map(name => `<option value="${name}">${name}</option>`).join("");
-      genreSelect.innerHTML = `<option value="">All genres</option>` + options;
+      catalogGenres = data.genres || [];
+      renderChips(catalogGenres);
+    }
+
+    function closeDrawer() {
+      drawer.classList.remove("open");
+      backdrop.classList.remove("open");
+      drawer.setAttribute("aria-hidden", "true");
     }
 
     async function showSimilar(itemId) {
@@ -301,8 +443,11 @@
       if (!res.ok) return;
       const data = await res.json();
       similarTitle.textContent = `Similar to ${data.seed.title}`;
-      fill(similarTrack, data.items || []);
-      similarPanel.classList.add("open");
+      similarSeed.textContent = `${data.seed.year} · ${String(data.seed.genres).replaceAll("|", " · ")}`;
+      fill(similarTrack, data.items || [], "No neighbors", "The item tower returned no similar titles.");
+      drawer.classList.add("open");
+      backdrop.classList.add("open");
+      drawer.setAttribute("aria-hidden", "false");
     }
 
     async function loadMetrics() {
@@ -310,7 +455,7 @@
       const data = await res.json();
       const rows = Object.entries(data.offline || {});
       metricsBody.innerHTML = rows.map(([name, m]) => `<tr>
-        <td>${name}</td>
+        <td>${escapeHtml(name)}</td>
         <td>${Number(m["recall@10"] ?? 0).toFixed(3)}</td>
         <td>${Number(m["ndcg@10"] ?? 0).toFixed(3)}</td>
         <td>${Number(m["coverage@10"] ?? 0).toFixed(3)}</td>
@@ -322,36 +467,62 @@
     }
 
     async function run(event) {
-      event.preventDefault();
+      if (event) event.preventDefault();
       const cold = document.getElementById("cold").value;
       const userId = cold ? Number(cold) : Number(userSelect.value);
       const k = Number(document.getElementById("k").value || 8);
-      const genre = genreSelect.value;
       const params = new URLSearchParams({ user_id: String(userId), k: String(k) });
-      if (genre) params.set("genre", genre);
+      if (activeGenre) params.set("genre", activeGenre);
       const res = await fetch(`/recommend?${params.toString()}`);
       const data = await res.json();
-      banner.style.display = data.cold_start || data.message ? "block" : "none";
-      banner.textContent = data.message || "";
-      similarPanel.classList.remove("open");
-      status.innerHTML = `user <strong>${data.user_id}</strong> · strategy <strong>${data.strategy}</strong>${data.genre ? " · genre <strong>" + data.genre + "</strong>" : ""} · ${data.latency_ms.toFixed(1)} ms`;
+      setBanner(data);
+      closeDrawer();
+      const genreBit = data.genre ? ` · genre <strong>${escapeHtml(data.genre)}</strong>` : "";
+      const pool = data.candidates || [];
+      status.innerHTML = `user <strong>${data.user_id}</strong> · strategy <strong>${escapeHtml(data.strategy)}</strong>${genreBit} · retrieved <strong>${pool.length}</strong> · ${data.latency_ms.toFixed(1)} ms`;
       const history = data.history || [];
       historyTrack.innerHTML = history.length
         ? history.map((item, i) => historyCard(item, i)).join("")
-        : `<article class="card"><div class="rank">no train history</div><h2>Cold start</h2><div class="meta">This visitor has no watched titles yet.</div></article>`;
-      fill(retrieval, data.candidates || []);
-      fill(ranking, data.items || []);
-      fill(baseline, data.baseline || []);
+        : placeholder("Cold start", "This visitor has no train history, so both lanes fall back to popularity.");
+      const emptyDetail = data.genre
+        ? `No unseen ${data.genre} titles were available for this request.`
+        : "The catalog returned no titles for this request.";
+      fill(retrieval, pool.slice(0, data.k || k), "Empty retrieval lane", emptyDetail);
+      fill(ranking, data.items || [], "Empty ranking lane", emptyDetail);
+      fill(baseline, data.baseline || [], "Empty popularity shoulder", emptyDetail);
       await loadMetrics();
     }
 
     document.getElementById("controls").addEventListener("submit", run);
+    document.getElementById("close-drawer").addEventListener("click", closeDrawer);
+    backdrop.addEventListener("click", closeDrawer);
+    chips.addEventListener("click", (event) => {
+      const chip = event.target.closest(".chip");
+      if (!chip) return;
+      activeGenre = chip.getAttribute("data-genre") || "";
+      [...chips.querySelectorAll(".chip")].forEach(node => node.classList.toggle("active", node === chip));
+      document.getElementById("controls").requestSubmit();
+    });
     document.body.addEventListener("click", (event) => {
-      const cardNode = event.target.closest(".card[data-item-id]");
+      const cardNode = event.target.closest("[data-item-id]");
       if (!cardNode) return;
       showSimilar(cardNode.getAttribute("data-item-id"));
     });
-    Promise.all([loadUsers(), loadGenres()]).then(() => document.getElementById("controls").requestSubmit());
+    function applyQueryParams() {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get("user_id")) userSelect.value = params.get("user_id");
+      if (params.get("cold")) document.getElementById("cold").value = params.get("cold");
+      if (params.get("k")) document.getElementById("k").value = params.get("k");
+      if (params.get("genre")) activeGenre = params.get("genre");
+    }
+
+    Promise.all([loadUsers(), loadGenres()]).then(async () => {
+      applyQueryParams();
+      renderChips(catalogGenres);
+      await run();
+      const similarId = new URLSearchParams(window.location.search).get("similar");
+      if (similarId) await showSimilar(similarId);
+    });
   </script>
 </body>
 </html>
