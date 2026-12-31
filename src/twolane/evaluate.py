@@ -5,21 +5,14 @@ from pathlib import Path
 
 import pandas as pd
 
+from twolane.config import SETTINGS
 from twolane.metrics import evaluate_ranking
-from twolane.paths import ARTIFACTS_DIR, PROCESSED_DIR
+from twolane.paths import ARTIFACTS_DIR
 from twolane.popularity import PopularityBaseline
+from twolane.prepare import load_processed
+from twolane.retrieve import retrieve_candidates
 from twolane.split import seen_items
-
-
-def load_processed(processed_dir: Path | None = None) -> dict[str, pd.DataFrame]:
-    root = processed_dir or PROCESSED_DIR
-    required = ["users.csv", "items.csv", "train.csv", "val.csv", "test.csv"]
-    missing = [name for name in required if not (root / name).exists()]
-    if missing:
-        raise FileNotFoundError(
-            f"processed data missing {missing} in {root}. Run python -m twolane prepare first."
-        )
-    return {name.removesuffix(".csv"): pd.read_csv(root / name) for name in required}
+from twolane.train import load_trained
 
 
 def relevant_from_holdout(holdout: pd.DataFrame) -> dict[int, list[int]]:
@@ -50,6 +43,41 @@ def evaluate_popularity(
     )
     payload: dict[str, float | str] = {"model": "popularity", **metrics}
     path = output_path or (ARTIFACTS_DIR / "metrics_popularity.json")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+    return payload
+
+
+def evaluate_two_tower(
+    processed_dir: Path | None = None,
+    artifacts_dir: Path | None = None,
+    k: int = 10,
+    output_path: Path | None = None,
+) -> dict[str, float | str]:
+    tables = load_processed(processed_dir)
+    train, test, items = tables["train"], tables["test"], tables["items"]
+    model, store, index = load_trained(artifacts_dir)
+    seen = seen_items(train)
+    recommendations: dict[int, list[int]] = {}
+    for user_id in sorted(int(uid) for uid in test["user_id"].unique()):
+        hits = retrieve_candidates(
+            model,
+            store,
+            index,
+            user_id,
+            seen.get(user_id, set()),
+            k=max(k, SETTINGS.retrieve_k),
+        )
+        recommendations[user_id] = [item_id for item_id, _ in hits[:k]]
+
+    metrics = evaluate_ranking(
+        recommendations,
+        relevant_from_holdout(test),
+        catalog_size=int(items["item_id"].nunique()),
+        k=k,
+    )
+    payload: dict[str, float | str] = {"model": "two-tower", **metrics}
+    path = output_path or (ARTIFACTS_DIR / "metrics_two_tower.json")
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
     return payload

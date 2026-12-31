@@ -3,6 +3,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pandas as pd
+
 from twolane.data import load_dataset
 from twolane.paths import PROCESSED_DIR
 from twolane.split import leave_one_out_by_time
@@ -32,3 +34,14 @@ def prepare(source: str = "sample", output_dir: Path | None = None) -> dict[str,
     }
     (out / "summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
     return summary
+
+
+def load_processed(processed_dir: Path | None = None) -> dict[str, pd.DataFrame]:
+    root = processed_dir or PROCESSED_DIR
+    required = ["users.csv", "items.csv", "train.csv", "val.csv", "test.csv"]
+    missing = [name for name in required if not (root / name).exists()]
+    if missing:
+        raise FileNotFoundError(
+            f"processed data missing {missing} in {root}. Run python -m twolane prepare first."
+        )
+    return {name.removesuffix(".csv"): pd.read_csv(root / name) for name in required}
