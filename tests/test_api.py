@@ -171,6 +171,33 @@ def test_catalog_search_stats_and_item_detail(client: TestClient) -> None:
     assert missing.status_code == 404
 
 
+def test_year_filter_and_retrieve_width(client: TestClient) -> None:
+    body = client.get("/recommend", params={"user_id": 1, "k": 6, "year_min": 2020, "year_max": 2023}).json()
+    assert body["year_min"] == 2020
+    assert body["year_max"] == 2023
+    assert body["items"]
+    for group in ("candidates", "items", "baseline"):
+        for item in body[group]:
+            assert 2020 <= int(item["year"]) <= 2023
+
+    wide = client.get("/recommend", params={"user_id": 1, "k": 5, "retrieve_k": 12}).json()
+    narrow = client.get("/recommend", params={"user_id": 1, "k": 5, "retrieve_k": 5}).json()
+    assert wide["retrieve_k"] == 12
+    assert narrow["retrieve_k"] == 5
+    assert len(wide["candidates"]) == 12
+    assert len(narrow["candidates"]) == 5
+
+
+def test_diversify_returns_k_items_and_diversity_score(client: TestClient) -> None:
+    plain = client.get("/recommend", params={"user_id": 1, "k": 8}).json()
+    mixed = client.get("/recommend", params={"user_id": 1, "k": 8, "diversify": True, "mmr_lambda": 0.4}).json()
+    assert mixed["diversify"] is True
+    assert len(mixed["items"]) == 8
+    assert 0.0 <= float(mixed["diversity"]) <= 1.0
+    assert [item["item_id"] for item in plain["items"]]
+    assert mixed["strategy"] == plain["strategy"]
+
+
 def test_empty_genre_filter_matches_unfiltered_recommend(client: TestClient) -> None:
     plain = client.get("/recommend", params={"user_id": 1, "k": 5}).json()
     empty = client.get("/recommend", params={"user_id": 1, "k": 5, "genre": ""}).json()

@@ -9,6 +9,7 @@ import numpy as np
 
 from twolane.catalog import catalog_stats, item_record, search_catalog
 from twolane.config import SETTINGS
+from twolane.diversity import genre_jaccard, intra_list_diversity, mmr_rerank
 from twolane.explain import (
     cosine_to_match_score,
     match_percent,
@@ -132,14 +133,60 @@ class RecommenderService:
         names = {name.lower() for name in split_genres(self.items.loc[item_id, "genres"])}
         return genre.lower() in names
 
+    def item_matches_year(
+        self,
+        item_id: int,
+        year_min: int | None,
+        year_max: int | None,
+    ) -> bool:
+        if year_min is None and year_max is None:
+            return True
+        if item_id not in self.items.index:
+            return False
+        year = int(self.items.loc[item_id, "year"])
+        if year_min is not None and year < int(year_min):
+            return False
+        if year_max is not None and year > int(year_max):
+            return False
+        return True
+
     def _filter_pairs(
         self,
         pairs: list[tuple[int, float]],
         genre: str | None,
+        year_min: int | None = None,
+        year_max: int | None = None,
     ) -> list[tuple[int, float]]:
-        if not genre:
-            return pairs
-        return [(item_id, score) for item_id, score in pairs if self.item_matches_genre(item_id, genre)]
+        filtered = pairs
+        if genre:
+            filtered = [(item_id, score) for item_id, score in filtered if self.item_matches_genre(item_id, genre)]
+        if year_min is not None or year_max is not None:
+            filtered = [
+                (item_id, score)
+                for item_id, score in filtered
+                if self.item_matches_year(item_id, year_min, year_max)
+            ]
+        return filtered
+
+    def _item_similarity(self, left: int, right: int) -> float:
+        if left in self.index.id_to_row and right in self.index.id_to_row:
+            return float(np.dot(self.index.vector_for(left), self.index.vector_for(right)))
+        if left in self.items.index and right in self.items.index:
+            return genre_jaccard(str(self.items.loc[left, "genres"]), str(self.items.loc[right, "genres"]))
+        return 0.0
+
+    def _diversify_payloads(self, items: list[dict[str, Any]], k: int, lambda_: float) -> list[dict[str, Any]]:
+        if not items:
+            return items
+        order = mmr_rerank(
+            [int(item["item_id"]) for item in items],
+            [float(item.get("score", 0.0)) for item in items],
+            self._item_similarity,
+            k=k,
+            lambda_=lambda_,
+        )
+        by_id = {int(item["item_id"]): item for item in items}
+        return [by_id[item_id] for item_id in order if item_id in by_id]
 
     def _item_payload(self, item_id: int, extra: dict[str, Any] | None = None) -> dict[str, Any]:
         row = self.items.loc[item_id]
@@ -249,9 +296,18 @@ class RecommenderService:
         genre: str | None,
         *,
         cold_start: bool,
+        year_min: int | None = None,
+        year_max: int | None = None,
+        diversify: bool = False,
+        mmr_lambda: float = 0.7,
     ) -> list[dict[str, Any]]:
-        pool_k = len(self.popularity.ranked_items) if genre else k
-        popular = self._filter_pairs(self.popularity.recommend(user_id, seen, k=pool_k), genre)[:k]
+        pool_k = len(self.popularity.ranked_items) if (genre or year_min is not None or year_max is not None) else k
+        popular = self._filter_pairs(
+            self.popularity.recommend(user_id, seen, k=pool_k),
+            genre,
+            year_min,
+            year_max,
+        )[: max(k, SETTINGS.retrieve_k) if diversify else k]
         items = []
         for item_id, score in popular:
             match = unit_interval(score / self.max_popularity if self.max_popularity else 0.0)
@@ -270,31 +326,61 @@ class RecommenderService:
                     ),
                 )
             )
-        return items
+        if diversify:
+            items = self._diversify_payloads(items, k, mmr_lambda)
+        return items[:k]
 
     def recommend(
         self,
         user_id: int,
         k: int = SETTINGS.default_k,
         genre: str | None = None,
+        year_min: int | None = None,
+        year_max: int | None = None,
+        retrieve_k: int | None = None,
+        diversify: bool = False,
+        mmr_lambda: float = 0.7,
     ) -> dict[str, Any]:
         started = time.perf_counter()
         k = max(1, min(int(k), 40))
         genre = self.normalize_genre(genre)
+        year_min = None if year_min is None else int(year_min)
+        year_max = None if year_max is None else int(year_max)
+        mmr_lambda = min(1.0, max(0.0, float(mmr_lambda)))
         known = user_id in self.store.user_index
         seen = set(self.seen.get(user_id, set())) if known else set()
         history = self.user_history(user_id) if known else []
-        retrieve_k = len(self.store.item_ids) if genre else SETTINGS.retrieve_k
+        pool_size = len(self.store.item_ids)
+        requested_retrieve = SETTINGS.retrieve_k if retrieve_k is None else int(retrieve_k)
+        requested_retrieve = max(k, min(requested_retrieve, pool_size))
+        need_full_pool = bool(genre) or year_min is not None or year_max is not None
+        retrieve_width = pool_size if need_full_pool else requested_retrieve
 
         if not known:
-            items = self._popularity_payloads(user_id, seen, k, genre, cold_start=True)
+            items = self._popularity_payloads(
+                user_id,
+                seen,
+                k,
+                genre,
+                cold_start=True,
+                year_min=year_min,
+                year_max=year_max,
+                diversify=diversify,
+                mmr_lambda=mmr_lambda,
+            )
             message = "Unknown user; falling back to popularity."
-            if genre and not items:
-                message = f"Unknown user; no popular titles match genre {genre}."
+            if (genre or year_min is not None or year_max is not None) and not items:
+                message = "Unknown user; no popular titles match the requested filters."
             result = {
                 "user_id": user_id,
                 "k": k,
                 "genre": genre or "",
+                "year_min": year_min,
+                "year_max": year_max,
+                "retrieve_k": retrieve_width,
+                "diversify": bool(diversify),
+                "mmr_lambda": mmr_lambda,
+                "diversity": intra_list_diversity([item["genres"] for item in items]),
                 "cold_start": True,
                 "strategy": "popularity",
                 "message": message,
@@ -310,9 +396,10 @@ class RecommenderService:
                 self.index,
                 user_id,
                 seen,
-                k=retrieve_k,
+                k=retrieve_width,
             )
-            candidates = self._filter_pairs(candidates, genre)[: SETTINGS.retrieve_k]
+            keep = max(requested_retrieve, k)
+            candidates = self._filter_pairs(candidates, genre, year_min, year_max)[:keep]
             candidate_payload = []
             for item_id, score in candidates:
                 match = cosine_to_match_score(score)
@@ -330,8 +417,9 @@ class RecommenderService:
                         ),
                     )
                 )
+            rank_width = len(candidates) if diversify else k
             if self.ranker is None:
-                ranked_pairs = candidates[:k]
+                ranked_pairs = candidates[:rank_width]
                 items = []
                 for item_id, score in ranked_pairs:
                     match = cosine_to_match_score(score)
@@ -352,7 +440,7 @@ class RecommenderService:
                 strategy = "two-tower"
             else:
                 ranked = rank_candidates(
-                    self.ranker, user_id, candidates, self.store, self.popularity, k=k
+                    self.ranker, user_id, candidates, self.store, self.popularity, k=rank_width
                 )
                 items = []
                 for item in ranked:
@@ -374,14 +462,34 @@ class RecommenderService:
                         )
                     )
                 strategy = "two-tower+ranker"
-            baseline = self._popularity_payloads(user_id, seen, k, genre, cold_start=False)
+            if diversify:
+                items = self._diversify_payloads(items, k, mmr_lambda)
+            else:
+                items = items[:k]
+            baseline = self._popularity_payloads(
+                user_id,
+                seen,
+                k,
+                genre,
+                cold_start=False,
+                year_min=year_min,
+                year_max=year_max,
+                diversify=diversify,
+                mmr_lambda=mmr_lambda,
+            )
             message = ""
-            if genre and not items:
-                message = f"No unseen titles match genre {genre}."
+            if (genre or year_min is not None or year_max is not None) and not items:
+                message = "No unseen titles match the requested filters."
             result = {
                 "user_id": user_id,
                 "k": k,
                 "genre": genre or "",
+                "year_min": year_min,
+                "year_max": year_max,
+                "retrieve_k": retrieve_width,
+                "diversify": bool(diversify),
+                "mmr_lambda": mmr_lambda,
+                "diversity": intra_list_diversity([item["genres"] for item in items]),
                 "cold_start": False,
                 "strategy": strategy,
                 "message": message,
