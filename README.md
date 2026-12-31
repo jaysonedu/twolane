@@ -20,11 +20,33 @@ item catalog ──► item tower ──► embedding index ──► candidates
 
 ## Quick start
 
-Commands for PowerShell and bash will be filled in after the training and serving code lands.
+PowerShell:
+
+```powershell
+python -m pip install -e ".[dev]"
+python -m twolane prepare
+python -m twolane evaluate --model popularity
+```
+
+bash:
+
+```bash
+python -m pip install -e ".[dev]"
+python -m twolane prepare
+python -m twolane evaluate --model popularity
+```
+
+Default data is `data/sample/` and works offline. Optional MovieLens 100k: `python scripts/download_movielens.py`, then `python -m twolane prepare --source movielens`.
 
 ## Results
 
-Offline comparison of popularity, two-tower retrieval, and two-tower plus ranker will be reported from an actual run.
+Popularity baseline on the bundled sample (leave-one-out by time, k=10):
+
+| model | Recall@10 | NDCG@10 | coverage@10 |
+| --- | ---: | ---: | ---: |
+| popularity | 0.167 | 0.066 | 0.406 |
+
+Two-tower and ranker numbers land with the model PRs.
 
 ## Design notes
 
