@@ -57,6 +57,7 @@ Open [http://127.0.0.1:8000](http://127.0.0.1:8000). Default data is `data/sampl
 | endpoint | purpose |
 | --- | --- |
 | `GET /recommend?user_id=&k=&genre=&year_min=&year_max=&retrieve_k=&diversify=` | Retrieve, rank, and explain titles. Empty filters leave the list unfiltered. `diversify=true` applies MMR after ranking. |
+| `GET /explain?user_id=&item_id=` | Factor breakdown for one catalog title, including pool membership and neighbors. |
 | `GET /users/{id}` | Recent train history, preferred genres, and whether the user is known. |
 | `GET /similar?item_id=&k=` | Item-tower neighbors for a catalog title. |
 | `GET /catalog?q=&genre=&year_min=&year_max=` | Page through titles, optionally filtered by search, genre, or year. |
@@ -66,7 +67,7 @@ Open [http://127.0.0.1:8000](http://127.0.0.1:8000). Default data is `data/sampl
 | `GET /metrics` | Live latency plus offline evaluate files. |
 | `GET /health` | Service readiness. |
 
-Each recommended item keeps the raw model score for debugging and adds `match_score` in `[0, 1]`, `match_percent`, and a short `why` string.
+Each recommended item keeps the raw model score for debugging and adds `match_score` in `[0, 1]`, `match_percent`, a short `why` string, and a `factors` list. See [docs/explanations.md](docs/explanations.md).
 
 Docker:
 
@@ -121,7 +122,7 @@ Cold start: if `user_id` is not in the trained catalog, `/recommend` returns the
 ```
 twolane/
   data/sample/          bundled users, items, interactions
-  docs/                 design notes, catalog notes, ranking notes, UI notes, architecture diagram, screenshots
+  docs/                 design notes, catalog notes, ranking notes, explanation notes, UI notes, architecture diagram, screenshots
   scripts/              sample generator and optional MovieLens download
   src/twolane/          package, CLI, FastAPI app, UI
   tests/                split, metrics, model, retrieval, ranker, diversity, explain, catalog, API

@@ -12,6 +12,7 @@ from twolane.config import SETTINGS
 from twolane.diversity import genre_jaccard, intra_list_diversity, mmr_rerank
 from twolane.explain import (
     cosine_to_match_score,
+    explanation_factors,
     match_percent,
     unit_interval,
     why_recommended,
@@ -22,7 +23,7 @@ from twolane.paths import ARTIFACTS_DIR
 from twolane.popularity import PopularityBaseline
 from twolane.prepare import load_processed
 from twolane.ranker import SecondStageRanker, rank_candidates
-from twolane.retrieve import retrieve_candidates
+from twolane.retrieve import encode_user, retrieve_candidates
 from twolane.split import seen_items
 from twolane.train import load_trained
 
@@ -281,6 +282,17 @@ class RecommenderService:
             ),
             "lane": lane,
             "popularity": pop,
+            "factors": explanation_factors(
+                str(self.items.loc[item_id, "genres"]),
+                self._history_genres(user_id),
+                self._preferred_genres(user_id),
+                tower_match=None if tower_score is None else cosine_to_match_score(tower_score),
+                popularity=pop,
+                genre_overlap=genre_overlap,
+                ranker_score=score if lane == "ranking" else None,
+                cold_start=cold_start,
+                already_seen=item_id in self.seen.get(user_id, set()),
+            ),
         }
         if tower_score is not None:
             extra["tower_score"] = float(tower_score)
@@ -534,6 +546,94 @@ class RecommenderService:
                 )
             )
         return {"item_id": item_id, "k": k, "seed": seed, "items": items}
+
+    def explain_item(self, user_id: int, item_id: int) -> dict[str, Any]:
+        item_id = int(item_id)
+        user_id = int(user_id)
+        if item_id not in self.items.index:
+            raise KeyError(f"unknown item_id {item_id}")
+        known = user_id in self.store.user_index
+        seen = set(self.seen.get(user_id, set())) if known else set()
+        already_seen = item_id in seen
+        payload = self.item_detail(item_id)
+        tower_score = None
+        ranker_score = None
+        genre_overlap = None
+        candidate_rank = None
+        in_candidate_pool = False
+        lane = "popularity" if not known else "ranking"
+        if known and item_id in self.index.id_to_row:
+            query = encode_user(self.model, self.store, user_id)
+            tower_score = float(np.dot(query, self.index.vector_for(item_id)))
+            retrieved = retrieve_candidates(
+                self.model,
+                self.store,
+                self.index,
+                user_id,
+                seen if not already_seen else seen - {item_id},
+                k=len(self.store.item_ids),
+            )
+            retrieved_ids = [candidate_id for candidate_id, _ in retrieved]
+            if item_id in retrieved_ids:
+                in_candidate_pool = True
+                candidate_rank = retrieved_ids.index(item_id) + 1
+            if self.ranker is not None:
+                ranked = rank_candidates(
+                    self.ranker,
+                    user_id,
+                    [(item_id, tower_score)],
+                    self.store,
+                    self.popularity,
+                    k=1,
+                )
+                if ranked:
+                    ranker_score = float(ranked[0].score)
+                    genre_overlap = float(ranked[0].genre_overlap)
+        match = cosine_to_match_score(tower_score) if tower_score is not None else self._normalized_popularity(item_id)
+        pop = self._normalized_popularity(item_id)
+        payload.update(
+            {
+                "user_id": user_id,
+                "known_user": known,
+                "already_seen": already_seen,
+                "in_candidate_pool": in_candidate_pool,
+                "candidate_rank": candidate_rank,
+                "cold_start": not known,
+                "tower_score": tower_score,
+                "ranker_score": ranker_score,
+                "genre_overlap": genre_overlap,
+                "match_score": match,
+                "match_percent": match_percent(match),
+                "popularity": pop,
+                "why": why_recommended(
+                    payload["genres"],
+                    self._history_genres(user_id),
+                    self._preferred_genres(user_id),
+                    tower_match=None if tower_score is None else match,
+                    popularity=pop,
+                    cold_start=not known,
+                    lane=lane,
+                ),
+                "factors": explanation_factors(
+                    payload["genres"],
+                    self._history_genres(user_id),
+                    self._preferred_genres(user_id),
+                    tower_match=None if tower_score is None else match,
+                    popularity=pop,
+                    genre_overlap=genre_overlap,
+                    ranker_score=ranker_score,
+                    cold_start=not known,
+                    already_seen=already_seen,
+                ),
+                "neighbors": [
+                    {"item_id": neighbor_id, "score": float(score)}
+                    for neighbor_id, score in (
+                        self.index.neighbors(item_id, k=3) if item_id in self.index.id_to_row else []
+                    )
+                ],
+            }
+        )
+        return payload
 
     def metrics(self) -> dict[str, Any]:
         return {
