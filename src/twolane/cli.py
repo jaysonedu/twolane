@@ -4,9 +4,10 @@ import argparse
 import json
 import sys
 
+from twolane.catalog import catalog_stats, search_catalog
 from twolane.evaluate import evaluate_popularity, evaluate_ranked, evaluate_two_tower
 from twolane.pipeline import train_all
-from twolane.prepare import prepare
+from twolane.prepare import load_processed, prepare
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -18,6 +19,11 @@ def build_parser() -> argparse.ArgumentParser:
 
     prepare_p = sub.add_parser("prepare", help="Load data and write a time-based split.")
     prepare_p.add_argument("--source", choices=["sample", "movielens"], default="sample")
+
+    catalog_p = sub.add_parser("catalog", help="Print catalog stats from the prepared split.")
+    catalog_p.add_argument("--query", default="")
+    catalog_p.add_argument("--genre", default="")
+    catalog_p.add_argument("--limit", type=int, default=8)
 
     train_p = sub.add_parser("train", help="Train the two-tower model and ranker.")
     train_p.add_argument("--source", choices=["sample", "movielens"], default="sample")
@@ -44,6 +50,18 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "prepare":
         summary = prepare(source=args.source)
         print(json.dumps(summary, indent=2))
+        return 0
+
+    if args.command == "catalog":
+        tables = load_processed()
+        stats = catalog_stats(tables["users"], tables["items"], tables["train"])
+        page = search_catalog(
+            tables["items"],
+            query=args.query,
+            genre=args.genre,
+            limit=args.limit,
+        )
+        print(json.dumps({"stats": stats, "page": page}, indent=2))
         return 0
 
     if args.command == "train":
