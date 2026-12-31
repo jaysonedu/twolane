@@ -25,6 +25,13 @@ def test_health_recommend_metrics_and_cold_start(client: TestClient) -> None:
     health = client.get("/health")
     assert health.status_code == 200
     assert health.json()["status"] == "ok"
+    assert health.headers.get("x-request-id")
+
+    ready = client.get("/ready")
+    assert ready.status_code == 200
+    ready_body = ready.json()
+    assert ready_body["status"] == "ready"
+    assert ready_body["checks"]["two_tower"] is True
 
     home = client.get("/")
     assert home.status_code == 200
@@ -256,6 +263,28 @@ def test_feedback_hides_titles_from_later_recommendations(client: TestClient) ->
     assert bad.status_code == 400
     missing = client.post("/feedback", json={"user_id": 2, "item_id": 9999, "event": "like"})
     assert missing.status_code == 404
+
+
+def test_batch_recommend_and_request_id_echo(client: TestClient) -> None:
+    response = client.post(
+        "/recommend/batch",
+        json={"user_ids": [1, 3, 9999], "k": 4},
+        headers={"X-Request-ID": "review-batch-1"},
+    )
+    assert response.status_code == 200
+    assert response.headers.get("x-request-id") == "review-batch-1"
+    body = response.json()
+    assert body["n"] == 3
+    assert [row["user_id"] for row in body["results"]] == [1, 3, 9999]
+    assert body["results"][2]["cold_start"] is True
+    assert len(body["results"][0]["items"]) == 4
+
+    too_many = client.post("/recommend/batch", json={"user_ids": list(range(1, 20)), "k": 3})
+    assert too_many.status_code == 422
+
+    metrics = client.get("/metrics").json()
+    assert metrics["cache"]["size"] >= 1
+    assert metrics["cache"]["hits"] + metrics["cache"]["misses"] >= 1
 
 
 def test_empty_genre_filter_matches_unfiltered_recommend(client: TestClient) -> None:

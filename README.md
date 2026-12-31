@@ -67,9 +67,11 @@ Open [http://127.0.0.1:8000](http://127.0.0.1:8000). Default data is `data/sampl
 | `GET /items/{item_id}` | One catalog title with train popularity and mean rating. |
 | `GET /genres` | Catalog genre names for the UI chips. |
 | `GET /metrics` | Live latency plus offline evaluate files. |
-| `GET /health` | Service readiness. |
+| `GET /health` | Process liveness after artifacts load. |
+| `GET /ready` | Artifact and processed-data checks. Returns 503 when a file is missing. |
+| `POST /recommend/batch` | Score up to 16 users with the same ranking options as `/recommend`. |
 
-Each recommended item keeps the raw model score for debugging and adds `match_score` in `[0, 1]`, `match_percent`, a short `why` string, and a `factors` list. See [docs/explanations.md](docs/explanations.md). Live events are documented in [docs/feedback.md](docs/feedback.md).
+Each recommended item keeps the raw model score for debugging and adds `match_score` in `[0, 1]`, `match_percent`, a short `why` string, and a `factors` list. See [docs/explanations.md](docs/explanations.md). Live events are documented in [docs/feedback.md](docs/feedback.md). Serving operations are in [docs/serving.md](docs/serving.md). Every response carries `X-Request-ID`.
 
 Docker:
 
@@ -124,7 +126,7 @@ Cold start: if `user_id` is not in the trained catalog, `/recommend` returns the
 ```
 twolane/
   data/sample/          bundled users, items, interactions
-  docs/                 design notes, catalog notes, ranking notes, explanation notes, feedback notes, UI notes, architecture diagram, screenshots
+  docs/                 design notes, catalog notes, ranking notes, explanation notes, feedback notes, serving notes, UI notes, architecture diagram, screenshots
   scripts/              sample generator and optional MovieLens download
   src/twolane/          package, CLI, FastAPI app, UI
   tests/                split, metrics, model, retrieval, ranker, diversity, explain, catalog, feedback, API
