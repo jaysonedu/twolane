@@ -14,6 +14,11 @@ def test_health_recommend_metrics_and_cold_start(tmp_path) -> None:
     assert health.status_code == 200
     assert health.json()["status"] == "ok"
 
+    home = client.get("/")
+    assert home.status_code == 200
+    assert "twolane" in home.text
+    assert "Lane 1" in home.text
+
     known = client.get("/recommend", params={"user_id": 1, "k": 5})
     assert known.status_code == 200
     body = known.json()
