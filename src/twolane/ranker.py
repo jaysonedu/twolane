@@ -34,10 +34,21 @@ class SecondStageRanker:
         )
         self.fitted = False
 
-    def fit(self, features: np.ndarray, labels: np.ndarray) -> SecondStageRanker:
+    def fit(
+        self,
+        features: np.ndarray,
+        labels: np.ndarray,
+        sample_weight: np.ndarray | None = None,
+    ) -> SecondStageRanker:
         if len(np.unique(labels)) < 2:
             raise ValueError("ranker training needs both positive and negative candidates")
-        self.model.fit(features, labels)
+        self.model = GradientBoostingClassifier(
+            n_estimators=80,
+            max_depth=3,
+            learning_rate=0.08,
+            random_state=42,
+        )
+        self.model.fit(features, labels, sample_weight=sample_weight)
         self.fitted = True
         return self
 
@@ -95,6 +106,17 @@ def build_ranker_training_table(
         int(user_id): int(item_id)
         for user_id, item_id in zip(val["user_id"].tolist(), val["item_id"].tolist(), strict=True)
     }
+
+    # Pointwise rows from train history: retrieved items the user already liked are positives.
+    for user_id, positives in train_seen.items():
+        if user_id not in store.user_index or not positives:
+            continue
+        candidates = retrieve_fn(user_id, set(), retrieve_k)
+        features = candidate_features(user_id, candidates, store, popularity)
+        for row, (item_id, _) in zip(features, candidates, strict=True):
+            feature_rows.append(row)
+            labels.append(1 if item_id in positives else 0)
+
     for user_id, target in val_items.items():
         if user_id not in store.user_index:
             continue
