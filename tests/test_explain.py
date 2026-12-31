@@ -1,0 +1,47 @@
+from twolane.explain import (
+    cosine_to_match_score,
+    match_percent,
+    unit_interval,
+    why_recommended,
+)
+
+
+def test_cosine_maps_onto_unit_interval() -> None:
+    assert cosine_to_match_score(-1.0) == 0.0
+    assert cosine_to_match_score(0.0) == 0.5
+    assert cosine_to_match_score(1.0) == 1.0
+    assert cosine_to_match_score(-1.4) == 0.0
+    assert cosine_to_match_score(1.8) == 1.0
+    mapped = cosine_to_match_score(-0.22)
+    assert 0.0 <= mapped <= 1.0
+    assert match_percent(mapped) == 39
+    assert unit_interval(1.4) == 1.0
+    assert unit_interval(-0.2) == 0.0
+
+
+def test_why_text_mentions_shared_history_genres() -> None:
+    text = why_recommended(
+        "Drama|Animation",
+        {"Drama", "Comedy"},
+        {"Drama"},
+        tower_match=0.82,
+        popularity=0.7,
+        lane="ranking",
+    )
+    assert "Drama" in text
+    assert "history" in text.lower() or "watched" in text.lower()
+    assert text.endswith(".")
+    assert "TODO" not in text
+
+
+def test_why_text_for_cold_start_mentions_popularity() -> None:
+    text = why_recommended(
+        "Comedy",
+        set(),
+        set(),
+        popularity=0.9,
+        cold_start=True,
+        lane="popularity",
+    )
+    assert "popular" in text.lower() or "favorite" in text.lower()
+    assert "history" in text.lower()

@@ -8,6 +8,8 @@ from typing import Any
 import numpy as np
 
 from twolane.config import SETTINGS
+from twolane.explain import cosine_to_match_score, match_percent, unit_interval, why_recommended
+from twolane.features import split_genres
 from twolane.paths import ARTIFACTS_DIR
 from twolane.popularity import PopularityBaseline
 from twolane.prepare import load_processed
@@ -15,6 +17,8 @@ from twolane.ranker import SecondStageRanker, rank_candidates
 from twolane.retrieve import retrieve_candidates
 from twolane.split import seen_items
 from twolane.train import load_trained
+
+HISTORY_LIMIT = 12
 
 
 class LatencyTracker:
@@ -48,6 +52,7 @@ class RecommenderService:
         self.ranker = SecondStageRanker.load(ranker_path) if ranker_path.exists() else None
         self.latency = LatencyTracker()
         self.offline_metrics = self._load_offline_metrics()
+        self.max_popularity = max(self.popularity.scores.values()) if self.popularity.scores else 1.0
 
     def _load_offline_metrics(self) -> dict[str, Any]:
         metrics: dict[str, Any] = {}
@@ -76,25 +81,128 @@ class RecommenderService:
             payload.update(extra)
         return payload
 
+    def _preferred_genres(self, user_id: int) -> set[str]:
+        if user_id not in self.users.index:
+            return set()
+        return set(split_genres(self.users.loc[user_id, "preferred_genres"]))
+
+    def _history_genres(self, user_id: int) -> set[str]:
+        genres: set[str] = set()
+        for item_id in self.seen.get(user_id, set()):
+            if item_id in self.items.index:
+                genres.update(split_genres(self.items.loc[item_id, "genres"]))
+        return genres
+
+    def _normalized_popularity(self, item_id: int) -> float:
+        raw = float(self.popularity.scores.get(item_id, 0.0))
+        return unit_interval(raw / self.max_popularity if self.max_popularity else 0.0)
+
+    def user_history(self, user_id: int, limit: int = HISTORY_LIMIT) -> list[dict[str, Any]]:
+        train = self.tables["train"]
+        rows = train.loc[train["user_id"] == int(user_id)].sort_values(
+            ["timestamp", "item_id"], ascending=[False, True]
+        )
+        history: list[dict[str, Any]] = []
+        for row in rows.head(max(1, int(limit))).itertuples(index=False):
+            item_id = int(row.item_id)
+            if item_id not in self.items.index:
+                continue
+            extra: dict[str, Any] = {"timestamp": int(row.timestamp)}
+            if hasattr(row, "rating"):
+                extra["rating"] = float(row.rating)
+            if hasattr(row, "click"):
+                extra["click"] = int(row.click)
+            history.append(self._item_payload(item_id, extra))
+        return history
+
+    def user_profile(self, user_id: int) -> dict[str, Any]:
+        known = int(user_id) in self.store.user_index
+        profile: dict[str, Any] = {
+            "user_id": int(user_id),
+            "known": known,
+            "history": self.user_history(user_id) if known else [],
+        }
+        if int(user_id) in self.users.index:
+            row = self.users.loc[int(user_id)]
+            profile["age_bucket"] = str(row["age_bucket"])
+            profile["preferred_genres"] = str(row["preferred_genres"])
+        else:
+            profile["age_bucket"] = ""
+            profile["preferred_genres"] = ""
+        return profile
+
+    def _explain_fields(
+        self,
+        item_id: int,
+        *,
+        user_id: int,
+        lane: str,
+        score: float,
+        raw_score: float,
+        match_score: float,
+        tower_score: float | None = None,
+        popularity: float | None = None,
+        genre_overlap: float | None = None,
+        cold_start: bool = False,
+    ) -> dict[str, Any]:
+        pop = self._normalized_popularity(item_id) if popularity is None else unit_interval(popularity)
+        extra: dict[str, Any] = {
+            "score": float(score),
+            "raw_score": float(raw_score),
+            "match_score": unit_interval(match_score),
+            "match_percent": match_percent(match_score),
+            "why": why_recommended(
+                str(self.items.loc[item_id, "genres"]),
+                self._history_genres(user_id),
+                self._preferred_genres(user_id),
+                tower_match=None if tower_score is None else cosine_to_match_score(tower_score),
+                popularity=pop,
+                cold_start=cold_start,
+                lane=lane,
+            ),
+            "lane": lane,
+            "popularity": pop,
+        }
+        if tower_score is not None:
+            extra["tower_score"] = float(tower_score)
+        if genre_overlap is not None:
+            extra["genre_overlap"] = float(genre_overlap)
+        return extra
+
     def recommend(self, user_id: int, k: int = SETTINGS.default_k) -> dict[str, Any]:
         started = time.perf_counter()
         k = max(1, min(int(k), 40))
         known = user_id in self.store.user_index
         seen = set(self.seen.get(user_id, set())) if known else set()
+        history = self.user_history(user_id) if known else []
 
         if not known:
             popular = self.popularity.recommend(user_id, seen, k=k)
-            max_pop = max(self.popularity.scores.values()) if self.popularity.scores else 1.0
-            items = [
-                self._item_payload(item_id, {"score": score / max_pop, "lane": "popularity"})
-                for item_id, score in popular
-            ]
+            items = []
+            for item_id, score in popular:
+                match = unit_interval(score / self.max_popularity if self.max_popularity else 0.0)
+                items.append(
+                    self._item_payload(
+                        item_id,
+                        self._explain_fields(
+                            item_id,
+                            user_id=user_id,
+                            lane="popularity",
+                            score=match,
+                            raw_score=float(score),
+                            match_score=match,
+                            popularity=match,
+                            cold_start=True,
+                        ),
+                    )
+                )
             result = {
                 "user_id": user_id,
                 "k": k,
                 "cold_start": True,
                 "strategy": "popularity",
                 "message": "Unknown user; falling back to popularity.",
+                "history": history,
                 "candidates": items,
                 "items": items,
                 "baseline": items,
@@ -108,46 +216,91 @@ class RecommenderService:
                 seen,
                 k=SETTINGS.retrieve_k,
             )
-            candidate_payload = [
-                self._item_payload(item_id, {"score": score, "lane": "retrieval"})
-                for item_id, score in candidates
-            ]
+            candidate_payload = []
+            for item_id, score in candidates:
+                match = cosine_to_match_score(score)
+                candidate_payload.append(
+                    self._item_payload(
+                        item_id,
+                        self._explain_fields(
+                            item_id,
+                            user_id=user_id,
+                            lane="retrieval",
+                            score=float(score),
+                            raw_score=float(score),
+                            match_score=match,
+                            tower_score=float(score),
+                        ),
+                    )
+                )
             if self.ranker is None:
                 ranked_pairs = candidates[:k]
-                items = [
-                    self._item_payload(item_id, {"score": score, "tower_score": score, "lane": "retrieval"})
-                    for item_id, score in ranked_pairs
-                ]
+                items = []
+                for item_id, score in ranked_pairs:
+                    match = cosine_to_match_score(score)
+                    items.append(
+                        self._item_payload(
+                            item_id,
+                            self._explain_fields(
+                                item_id,
+                                user_id=user_id,
+                                lane="retrieval",
+                                score=float(score),
+                                raw_score=float(score),
+                                match_score=match,
+                                tower_score=float(score),
+                            ),
+                        )
+                    )
                 strategy = "two-tower"
             else:
                 ranked = rank_candidates(
                     self.ranker, user_id, candidates, self.store, self.popularity, k=k
                 )
-                items = [
-                    self._item_payload(
-                        item.item_id,
-                        {
-                            "score": item.score,
-                            "tower_score": item.tower_score,
-                            "popularity": item.popularity,
-                            "genre_overlap": item.genre_overlap,
-                            "lane": "ranking",
-                        },
+                items = []
+                for item in ranked:
+                    match = cosine_to_match_score(item.tower_score)
+                    items.append(
+                        self._item_payload(
+                            item.item_id,
+                            self._explain_fields(
+                                item.item_id,
+                                user_id=user_id,
+                                lane="ranking",
+                                score=float(item.score),
+                                raw_score=float(item.tower_score),
+                                match_score=match,
+                                tower_score=float(item.tower_score),
+                                popularity=float(item.popularity),
+                                genre_overlap=float(item.genre_overlap),
+                            ),
+                        )
                     )
-                    for item in ranked
-                ]
                 strategy = "two-tower+ranker"
-            max_pop = max(self.popularity.scores.values()) if self.popularity.scores else 1.0
-            baseline = [
-                self._item_payload(item_id, {"score": score / max_pop, "lane": "popularity"})
-                for item_id, score in self.popularity.recommend(user_id, seen, k=k)
-            ]
+            baseline = []
+            for item_id, score in self.popularity.recommend(user_id, seen, k=k):
+                match = unit_interval(score / self.max_popularity if self.max_popularity else 0.0)
+                baseline.append(
+                    self._item_payload(
+                        item_id,
+                        self._explain_fields(
+                            item_id,
+                            user_id=user_id,
+                            lane="popularity",
+                            score=match,
+                            raw_score=float(score),
+                            match_score=match,
+                            popularity=match,
+                        ),
+                    )
+                )
             result = {
                 "user_id": user_id,
                 "k": k,
                 "cold_start": False,
                 "strategy": strategy,
                 "message": "",
+                "history": history,
                 "candidates": candidate_payload,
                 "items": items,
                 "baseline": baseline,
