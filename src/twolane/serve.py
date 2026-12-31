@@ -1,8 +1,9 @@
 from __future__ import annotations
 
+import uuid
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field
 
@@ -10,7 +11,11 @@ from twolane.service import RecommenderService
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 
-app = FastAPI(title="twolane", version="0.1.0")
+app = FastAPI(
+    title="twolane",
+    version="0.2.0",
+    description="Two-tower retrieval, second-stage ranking, catalog browse, explanations, and live feedback.",
+)
 _service: RecommenderService | None = None
 
 
@@ -18,6 +23,25 @@ class FeedbackIn(BaseModel):
     user_id: int
     item_id: int
     event: str = Field(..., description="like, dislike, hide, or click")
+
+
+class BatchRecommendIn(BaseModel):
+    user_ids: list[int] = Field(..., min_length=1, max_length=16)
+    k: int = Field(10, ge=1, le=40)
+    genre: str | None = None
+    year_min: int | None = None
+    year_max: int | None = None
+    retrieve_k: int | None = Field(None, ge=1, le=200)
+    diversify: bool = False
+    mmr_lambda: float = Field(0.7, ge=0.0, le=1.0)
+
+
+@app.middleware("http")
+async def attach_request_id(request: Request, call_next):
+    request_id = request.headers.get("x-request-id") or uuid.uuid4().hex
+    response = await call_next(request)
+    response.headers["X-Request-ID"] = request_id
+    return response
 
 
 def get_service() -> RecommenderService:
@@ -46,6 +70,17 @@ def health() -> dict[str, str]:
     return {"status": "ok"}
 
 
+@app.get("/ready")
+def ready() -> JSONResponse:
+    try:
+        service = get_service()
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    payload = service.readiness()
+    status = 200 if payload["status"] == "ready" else 503
+    return JSONResponse(payload, status_code=status)
+
+
 @app.get("/recommend")
 def recommend(
     user_id: int = Query(...),
@@ -72,6 +107,28 @@ def recommend(
         mmr_lambda=mmr_lambda,
     )
     return JSONResponse(payload)
+
+
+@app.post("/recommend/batch")
+def recommend_batch(payload: BatchRecommendIn) -> JSONResponse:
+    try:
+        service = get_service()
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    try:
+        result = service.recommend_batch(
+            user_ids=payload.user_ids,
+            k=payload.k,
+            genre=payload.genre,
+            year_min=payload.year_min,
+            year_max=payload.year_max,
+            retrieve_k=payload.retrieve_k,
+            diversify=payload.diversify,
+            mmr_lambda=payload.mmr_lambda,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return JSONResponse(result)
 
 
 @app.get("/explain")
