@@ -70,11 +70,12 @@ Open [http://127.0.0.1:8000](http://127.0.0.1:8000). Default data is `data/sampl
 | `GET /items/{item_id}` | One catalog title with train popularity and mean rating. |
 | `GET /genres` | Catalog genre names for the UI chips. |
 | `GET /metrics` | Live latency plus offline evaluate files. |
+| `GET /metrics/view` | HTML page for the offline evaluate table and live latency. |
 | `GET /health` | Process liveness after artifacts load. |
 | `GET /ready` | Artifact and processed-data checks. Returns 503 when a file is missing. |
 | `POST /recommend/batch` | Score up to 16 users with the same ranking options as `/recommend`. |
 
-Each recommended item keeps the raw model score for debugging and adds `match_score` in `[0, 1]`, `match_percent`, a short `why` string, and a `factors` list. See [docs/explanations.md](docs/explanations.md). Live events are documented in [docs/feedback.md](docs/feedback.md). Served lists are documented in [docs/recommendation-history.md](docs/recommendation-history.md). Two-user comparison is documented in [docs/compare.md](docs/compare.md). List export is documented in [docs/export.md](docs/export.md). Serving operations are in [docs/serving.md](docs/serving.md). Every response carries `X-Request-ID`.
+Each recommended item keeps the raw model score for debugging and adds `match_score` in `[0, 1]`, `match_percent`, a short `why` string, and a `factors` list. See [docs/explanations.md](docs/explanations.md). Live events are documented in [docs/feedback.md](docs/feedback.md). Served lists are documented in [docs/recommendation-history.md](docs/recommendation-history.md). Two-user comparison is documented in [docs/compare.md](docs/compare.md). List export is documented in [docs/export.md](docs/export.md). The metrics page is documented in [docs/metrics.md](docs/metrics.md). Serving operations are in [docs/serving.md](docs/serving.md). Every response carries `X-Request-ID`.
 
 Docker:
 

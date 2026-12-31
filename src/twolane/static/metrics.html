@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>twolane — offline metrics</title>
+  <style>
+    :root {
+      --asphalt: #161714;
+      --asphalt-2: #22241f;
+      --paint: #e6c15a;
+      --retrieval: #3cb8a0;
+      --ranking: #e07a3d;
+      --paper: #f4efe3;
+      --muted: #9a9588;
+      --line: #32352d;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Bahnschrift", "Segoe UI", sans-serif;
+      background: var(--asphalt);
+      color: var(--paper);
+    }
+    header, main { padding: 28px 36px; }
+    header { border-bottom: 3px solid var(--paint); }
+    .mark { letter-spacing: 0.28em; text-transform: uppercase; font-size: 12px; color: var(--paint); }
+    h1 { margin: 6px 0 8px; font-weight: 600; font-size: 40px; }
+    h1 span { color: var(--retrieval); }
+    a { color: var(--paint); }
+    p { color: var(--muted); max-width: 640px; line-height: 1.45; }
+    table { width: 100%; border-collapse: collapse; margin-top: 18px; }
+    th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--line); }
+    th { color: var(--muted); font-weight: 500; }
+    .cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-top: 22px; }
+    .card { background: var(--asphalt-2); border: 1px solid var(--line); padding: 16px; }
+    .card strong { display: block; font-size: 28px; margin-top: 6px; color: var(--ranking); }
+    @media (max-width: 800px) {
+      header, main { padding-left: 18px; padding-right: 18px; }
+      .cards { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="mark">Jason Q. Qin · recommender</div>
+    <h1>offline <span>metrics</span></h1>
+    <p>Held-out Recall@10, NDCG@10, and coverage from the last evaluate run, plus live recommend latency for this process. <a href="/">Back to dispatch</a>.</p>
+  </header>
+  <main>
+    <table>
+      <thead>
+        <tr><th>Model</th><th>Recall@10</th><th>NDCG@10</th><th>Coverage@10</th><th>Users</th></tr>
+      </thead>
+      <tbody id="offline-rows">
+        <tr><td colspan="5">Loading offline metrics.</td></tr>
+      </tbody>
+    </table>
+    <div class="cards">
+      <div class="card">Live p50<strong id="p50">—</strong></div>
+      <div class="card">Live p95<strong id="p95">—</strong></div>
+      <div class="card">Catalog<strong id="catalog-size">—</strong></div>
+    </div>
+    <p id="cache-line"></p>
+  </main>
+  <script>
+    function fixed(value) {
+      return Number(value || 0).toFixed(3);
+    }
+    async function loadMetricsPage() {
+      const res = await fetch("/metrics");
+      const data = await res.json();
+      const rows = Object.entries(data.offline || {});
+      const body = document.getElementById("offline-rows");
+      body.innerHTML = rows.length
+        ? rows.map(([name, metrics]) => `<tr>
+            <td>${metrics.model || name}</td>
+            <td>${fixed(metrics["recall@10"])}</td>
+            <td>${fixed(metrics["ndcg@10"])}</td>
+            <td>${fixed(metrics["coverage@10"])}</td>
+            <td>${metrics.n_users ?? ""}</td>
+          </tr>`).join("")
+        : `<tr><td colspan="5">Run python -m twolane evaluate --model all to write the offline files.</td></tr>`;
+      const latency = data.latency || {};
+      document.getElementById("p50").textContent = latency.count ? `${Number(latency.p50_ms).toFixed(1)} ms` : "no calls yet";
+      document.getElementById("p95").textContent = latency.count ? `${Number(latency.p95_ms).toFixed(1)} ms` : "no calls yet";
+      document.getElementById("catalog-size").textContent = `${data.n_users} users · ${data.n_items} titles`;
+      const cache = data.cache || {};
+      document.getElementById("cache-line").textContent =
+        `User-vector cache · hits ${cache.hits ?? 0} · misses ${cache.misses ?? 0} · size ${cache.size ?? 0}`;
+    }
+    loadMetricsPage();
+  </script>
+</body>
+</html>

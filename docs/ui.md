@@ -1,6 +1,6 @@
 # Dispatch UI
 
-The page at `/` is a single static file served by FastAPI. It keeps the two-lane identity: teal for retrieval, orange for ranking, and yellow lane paint on asphalt.
+The page at `/` is a single static file served by FastAPI. The header links to `/metrics/view` for the offline metrics page. It keeps the two-lane identity: teal for retrieval, orange for ranking, and yellow lane paint on asphalt.
 
 ## Layout
 
