@@ -148,3 +148,16 @@ def _validate(users: pd.DataFrame, items: pd.DataFrame, interactions: pd.DataFra
         )
     if interactions.empty:
         raise ValueError("interactions table is empty")
+    if users["user_id"].duplicated().any():
+        raise ValueError("users table has duplicate user_id values")
+    if items["item_id"].duplicated().any():
+        raise ValueError("items table has duplicate item_id values")
+    titles = items["title"].astype(str).str.strip()
+    if (titles == "").any():
+        raise ValueError("items table has empty titles")
+    unknown_users = set(interactions["user_id"].astype(int)) - set(users["user_id"].astype(int))
+    if unknown_users:
+        raise ValueError(f"interactions reference unknown user_id values: {sorted(unknown_users)[:5]}")
+    unknown_items = set(interactions["item_id"].astype(int)) - set(items["item_id"].astype(int))
+    if unknown_items:
+        raise ValueError(f"interactions reference unknown item_id values: {sorted(unknown_items)[:5]}")

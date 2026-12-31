@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pandas as pd
 
+from twolane.catalog import catalog_stats
 from twolane.data import load_dataset
 from twolane.paths import PROCESSED_DIR
 from twolane.split import leave_one_out_by_time
@@ -22,6 +23,7 @@ def prepare(source: str = "sample", output_dir: Path | None = None) -> dict[str,
     split.val.to_csv(out / "val.csv", index=False)
     split.test.to_csv(out / "test.csv", index=False)
 
+    stats = catalog_stats(dataset.users, dataset.items, dataset.interactions)
     summary = {
         "source": dataset.source,
         "strategy": split.strategy,
@@ -31,8 +33,13 @@ def prepare(source: str = "sample", output_dir: Path | None = None) -> dict[str,
         "n_train": int(len(split.train)),
         "n_val": int(len(split.val)),
         "n_test": int(len(split.test)),
+        "sparsity": stats["sparsity"],
+        "year_min": stats["year_min"],
+        "year_max": stats["year_max"],
+        "n_genres": stats["n_genres"],
     }
     (out / "summary.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
+    (out / "catalog_stats.json").write_text(json.dumps(stats, indent=2), encoding="utf-8")
     return summary
 
 
