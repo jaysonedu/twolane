@@ -4,9 +4,9 @@ import argparse
 import json
 import sys
 
-from twolane.evaluate import evaluate_popularity, evaluate_two_tower
+from twolane.evaluate import evaluate_popularity, evaluate_ranked, evaluate_two_tower
+from twolane.pipeline import train_all
 from twolane.prepare import prepare
-from twolane.train import train_two_tower
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -23,7 +23,11 @@ def build_parser() -> argparse.ArgumentParser:
     train_p.add_argument("--source", choices=["sample", "movielens"], default="sample")
 
     eval_p = sub.add_parser("evaluate", help="Score a model on the held-out split.")
-    eval_p.add_argument("--model", choices=["popularity", "two-tower", "ranked"], default="popularity")
+    eval_p.add_argument(
+        "--model",
+        choices=["popularity", "two-tower", "ranked"],
+        default="ranked",
+    )
     eval_p.add_argument("-k", type=int, default=10)
 
     serve_p = sub.add_parser("serve", help="Start the FastAPI recommendation service.")
@@ -43,7 +47,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.command == "train":
-        summary = train_two_tower(source=args.source)
+        summary = train_all(source=args.source)
         print(json.dumps(summary, indent=2))
         return 0
 
@@ -53,14 +57,18 @@ def main(argv: list[str] | None = None) -> int:
         elif args.model == "two-tower":
             metrics = evaluate_two_tower(k=args.k)
         else:
-            print("ranked evaluation lands with the ranker PR.", file=sys.stderr)
-            return 2
+            metrics = evaluate_ranked(k=args.k)
         print(json.dumps(metrics, indent=2))
         return 0
 
     if args.command == "serve":
-        print("serve is not available until the serving PR lands.", file=sys.stderr)
-        return 2
+        try:
+            import uvicorn
+        except ImportError:
+            print("uvicorn is required to serve.", file=sys.stderr)
+            return 2
+        uvicorn.run("twolane.serve:app", host=args.host, port=args.port, reload=False)
+        return 0
 
     parser.error(f"unknown command {args.command}")
     return 2

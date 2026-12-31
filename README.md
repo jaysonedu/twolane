@@ -26,7 +26,8 @@ PowerShell:
 python -m pip install -e ".[dev]"
 python -m twolane prepare
 python -m twolane train
-python -m twolane evaluate --model two-tower
+python -m twolane evaluate --model ranked
+python -m twolane serve
 ```
 
 bash:
@@ -35,7 +36,8 @@ bash:
 python -m pip install -e ".[dev]"
 python -m twolane prepare
 python -m twolane train
-python -m twolane evaluate --model two-tower
+python -m twolane evaluate --model ranked
+python -m twolane serve
 ```
 
 Default data is `data/sample/` and works offline. Optional MovieLens 100k: `python scripts/download_movielens.py`, then `python -m twolane prepare --source movielens`.
@@ -48,8 +50,9 @@ Offline metrics on the bundled sample (leave-one-out by time, k=10):
 | --- | ---: | ---: | ---: |
 | popularity | 0.167 | 0.066 | 0.406 |
 | two-tower | 0.433 | 0.232 | 1.000 |
+| two-tower + ranker | 0.500 | 0.245 | 1.000 |
 
-Ranker numbers land with the ranking PR. CPU training on the sample finishes in well under two minutes.
+CPU training on the sample finishes in well under two minutes. After `serve`, `GET /metrics` reports p50 and p95 latency for `/recommend`.
 
 ## Design notes
 

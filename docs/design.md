@@ -12,7 +12,7 @@ In-batch negatives keep the CPU run short. With batch size 256 and a 64-item cat
 
 ## Candidate generation vs ranking
 
-After training, every item vector is written to a brute-force inner-product index. Retrieval encodes the user and returns the nearest unseen items. The ranker PR reorders a wider candidate set with tower score, popularity, and genre overlap.
+After training, every item vector is written to a brute-force inner-product index. Retrieval encodes the user and returns the nearest unseen items (40 candidates by default). A gradient-boosted ranker then scores each candidate with tower score, normalized train popularity, and user-item genre overlap. Ranker labels come from the validation holdout: the held-out item is positive if it appears in the candidate list, and the other candidates are negatives. Test metrics never use those validation labels.
 
 ## Split and metrics
 
@@ -24,4 +24,4 @@ The popularity baseline ranks unseen items by train interaction count, with mean
 
 ## Serving
 
-To be written: artifact layout, cold-start fallback to popularity, and latency measurement on `/recommend`.
+`python -m twolane serve` loads `two_tower.pt`, `item_index.npz`, and `ranker.joblib`. `GET /recommend?user_id=&k=` retrieves candidates, ranks them, and returns item cards. Unknown users skip the towers and receive the popularity list, with `cold_start: true` in the payload. Each `/recommend` call records latency; `GET /metrics` reports p50 and p95 over recent requests plus any offline metric files written by `evaluate`.
