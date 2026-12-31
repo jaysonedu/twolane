@@ -4,9 +4,10 @@ import uuid
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Query, Request
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 from pydantic import BaseModel, Field
 
+from twolane.export import normalize_export_format, recommendation_csv, recommendation_json
 from twolane.service import RecommenderService
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
@@ -107,6 +108,50 @@ def recommend(
         mmr_lambda=mmr_lambda,
     )
     return JSONResponse(payload)
+
+
+@app.get("/recommend/export")
+def recommend_export(
+    user_id: int = Query(...),
+    k: int = Query(10, ge=1, le=40),
+    genre: str | None = Query(None),
+    year_min: int | None = Query(None),
+    year_max: int | None = Query(None),
+    retrieve_k: int | None = Query(None, ge=1, le=200),
+    diversify: bool = Query(False),
+    mmr_lambda: float = Query(0.7, ge=0.0, le=1.0),
+    format: str = Query("json"),
+) -> Response:
+    try:
+        service = get_service()
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    try:
+        export_format = normalize_export_format(format)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    payload = service.recommend(
+        user_id=user_id,
+        k=k,
+        genre=genre,
+        year_min=year_min,
+        year_max=year_max,
+        retrieve_k=retrieve_k,
+        diversify=diversify,
+        mmr_lambda=mmr_lambda,
+    )
+    filename = f"twolane-user-{user_id}.{export_format}"
+    if export_format == "csv":
+        body = recommendation_csv(payload)
+        media = "text/csv; charset=utf-8"
+    else:
+        body = recommendation_json(payload)
+        media = "application/json"
+    return Response(
+        content=body,
+        media_type=media,
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
 
 
 @app.post("/recommend/batch")
