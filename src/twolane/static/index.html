@@ -133,11 +133,27 @@
     }
     .card h2 { margin: 0; font-size: 18px; line-height: 1.2; }
     .meta { font-size: 12px; color: #5c584e; }
+    .why { font-size: 12px; color: #3f3c34; line-height: 1.35; }
     .score {
       margin-top: auto;
       font-variant-numeric: tabular-nums;
       font-weight: 700;
     }
+    .history {
+      background: var(--asphalt-2);
+      border: 1px solid #32352d;
+      padding: 16px 18px;
+    }
+    .history h2 {
+      margin: 0 0 10px;
+      font-size: 13px;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--paint);
+      font-weight: 600;
+    }
+    .history .track { padding-bottom: 0; }
+    .history .card { min-height: 112px; flex-basis: 180px; }
     .retrieval .score { color: #1d7d6c; }
     .ranking .score { color: #b3531d; }
     .compare {
@@ -177,6 +193,10 @@
   <main>
     <div class="banner" id="banner"></div>
     <div class="status" id="status">Load a user to send a request down both lanes.</div>
+    <section class="history" id="history-panel">
+      <h2>Recent train history</h2>
+      <div class="track" id="history"></div>
+    </section>
     <section class="lane retrieval" data-lane="Lane 1 · retrieval">
       <div class="track" id="retrieval"></div>
     </section>
@@ -201,23 +221,35 @@
     const retrieval = document.getElementById("retrieval");
     const ranking = document.getElementById("ranking");
     const baseline = document.getElementById("baseline");
+    const historyTrack = document.getElementById("history");
     const banner = document.getElementById("banner");
     const status = document.getElementById("status");
     const metricsBody = document.getElementById("metrics");
     const latencyEl = document.getElementById("latency");
 
-    function card(item, index, scoreKey) {
-      const score = item[scoreKey] ?? item.score ?? 0;
+    function card(item, index) {
+      const match = item.match_percent ?? Math.round(Number(item.match_score ?? 0) * 100);
+      const why = item.why ? `<div class="why">${item.why}</div>` : "";
       return `<article class="card">
         <div class="rank">#${index + 1} · ${item.year}</div>
         <h2>${item.title}</h2>
-        <div class="meta">${item.genres.replaceAll("|", " · ")}${item.tower_score != null ? " · tower " + Number(item.tower_score).toFixed(3) : ""}</div>
-        <div class="score">${Number(score).toFixed(3)}</div>
+        <div class="meta">${item.genres.replaceAll("|", " · ")}</div>
+        ${why}
+        <div class="score">${match}% match</div>
       </article>`;
     }
 
-    function fill(node, items, scoreKey) {
-      node.innerHTML = items.map((item, i) => card(item, i, scoreKey)).join("");
+    function historyCard(item, index) {
+      const rating = item.rating != null ? ` · ${Number(item.rating).toFixed(1)}` : "";
+      return `<article class="card">
+        <div class="rank">watched ${index + 1} · ${item.year}</div>
+        <h2>${item.title}</h2>
+        <div class="meta">${item.genres.replaceAll("|", " · ")}${rating}</div>
+      </article>`;
+    }
+
+    function fill(node, items) {
+      node.innerHTML = items.map((item, i) => card(item, i)).join("");
     }
 
     async function loadUsers() {
@@ -252,9 +284,13 @@
       banner.style.display = data.cold_start ? "block" : "none";
       banner.textContent = data.message || "";
       status.innerHTML = `user <strong>${data.user_id}</strong> · strategy <strong>${data.strategy}</strong> · ${data.latency_ms.toFixed(1)} ms`;
-      fill(retrieval, data.candidates || [], "score");
-      fill(ranking, data.items || [], "score");
-      fill(baseline, data.baseline || [], "score");
+      const history = data.history || [];
+      historyTrack.innerHTML = history.length
+        ? history.map((item, i) => historyCard(item, i)).join("")
+        : `<article class="card"><div class="rank">no train history</div><h2>Cold start</h2><div class="meta">This visitor has no watched titles yet.</div></article>`;
+      fill(retrieval, data.candidates || []);
+      fill(ranking, data.items || []);
+      fill(baseline, data.baseline || []);
       await loadMetrics();
     }
 
