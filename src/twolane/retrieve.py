@@ -26,6 +26,7 @@ def retrieve_candidates(
     user_id: int,
     seen: set[int],
     k: int,
+    query: np.ndarray | None = None,
 ) -> list[tuple[int, float]]:
-    query = encode_user(model, store, user_id)
-    return index.search(query, k=k, exclude=seen)
+    vector = encode_user(model, store, user_id) if query is None else query
+    return index.search(vector, k=k, exclude=seen)

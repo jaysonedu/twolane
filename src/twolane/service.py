@@ -20,7 +20,7 @@ from twolane.explain import (
 )
 from twolane.features import split_genres
 from twolane.feedback import FeedbackStore
-from twolane.paths import ARTIFACTS_DIR
+from twolane.paths import ARTIFACTS_DIR, PROCESSED_DIR
 from twolane.popularity import PopularityBaseline
 from twolane.prepare import load_processed
 from twolane.ranker import SecondStageRanker, rank_candidates
@@ -64,6 +64,34 @@ class RecommenderService:
         self.latency = LatencyTracker()
         self.offline_metrics = self._load_offline_metrics()
         self.max_popularity = max(self.popularity.scores.values()) if self.popularity.scores else 1.0
+        self._user_vectors: dict[int, np.ndarray] = {}
+        self.cache_hits = 0
+        self.cache_misses = 0
+
+    def user_vector(self, user_id: int) -> np.ndarray:
+        cached = self._user_vectors.get(int(user_id))
+        if cached is not None:
+            self.cache_hits += 1
+            return cached
+        vector = encode_user(self.model, self.store, int(user_id))
+        self._user_vectors[int(user_id)] = vector
+        self.cache_misses += 1
+        return vector
+
+    def readiness(self) -> dict[str, Any]:
+        checks = {
+            "processed": (PROCESSED_DIR / "train.csv").exists(),
+            "two_tower": (self.artifacts_dir / "two_tower.pt").exists(),
+            "item_index": (self.artifacts_dir / "item_index.npz").exists(),
+            "ranker": (self.artifacts_dir / "ranker.joblib").exists(),
+        }
+        ready = all(checks.values())
+        return {
+            "status": "ready" if ready else "not_ready",
+            "checks": checks,
+            "n_users": len(self.store.user_ids),
+            "n_items": len(self.store.item_ids),
+        }
 
     def _load_offline_metrics(self) -> dict[str, Any]:
         metrics: dict[str, Any] = {}
@@ -439,6 +467,7 @@ class RecommenderService:
                 user_id,
                 seen,
                 k=retrieve_width,
+                query=self.user_vector(user_id),
             )
             keep = max(requested_retrieve, k)
             candidates = self._filter_pairs(candidates, genre, year_min, year_max)[:keep]
@@ -594,7 +623,7 @@ class RecommenderService:
         in_candidate_pool = False
         lane = "popularity" if not known else "ranking"
         if known and item_id in self.index.id_to_row:
-            query = encode_user(self.model, self.store, user_id)
+            query = self.user_vector(user_id)
             tower_score = float(np.dot(query, self.index.vector_for(item_id)))
             retrieved = retrieve_candidates(
                 self.model,
@@ -603,6 +632,7 @@ class RecommenderService:
                 user_id,
                 seen if not already_seen else seen - {item_id},
                 k=len(self.store.item_ids),
+                query=query,
             )
             retrieved_ids = [candidate_id for candidate_id, _ in retrieved]
             if item_id in retrieved_ids:
@@ -672,4 +702,39 @@ class RecommenderService:
             "offline": self.offline_metrics,
             "n_users": len(self.store.user_ids),
             "n_items": len(self.store.item_ids),
+            "cache": {
+                "hits": self.cache_hits,
+                "misses": self.cache_misses,
+                "size": len(self._user_vectors),
+            },
         }
+
+    def recommend_batch(
+        self,
+        user_ids: list[int],
+        k: int = SETTINGS.default_k,
+        genre: str | None = None,
+        year_min: int | None = None,
+        year_max: int | None = None,
+        retrieve_k: int | None = None,
+        diversify: bool = False,
+        mmr_lambda: float = 0.7,
+    ) -> dict[str, Any]:
+        if not user_ids:
+            raise ValueError("user_ids must contain at least one id")
+        if len(user_ids) > 16:
+            raise ValueError("batch recommend accepts at most 16 user ids")
+        results = [
+            self.recommend(
+                user_id=int(user_id),
+                k=k,
+                genre=genre,
+                year_min=year_min,
+                year_max=year_max,
+                retrieve_k=retrieve_k,
+                diversify=diversify,
+                mmr_lambda=mmr_lambda,
+            )
+            for user_id in user_ids
+        ]
+        return {"k": k, "n": len(results), "results": results}
