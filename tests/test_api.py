@@ -103,3 +103,48 @@ def test_ranked_items_include_why_text(client: TestClient) -> None:
     for item in cold["items"]:
         assert item["why"].strip()
         assert "history" in item["why"].lower()
+
+
+def test_similar_items_are_neighbors_excluding_seed(client: TestClient) -> None:
+    response = client.get("/similar", params={"item_id": 1, "k": 5})
+    assert response.status_code == 200
+    body = response.json()
+    assert body["item_id"] == 1
+    assert body["seed"]["item_id"] == 1
+    assert len(body["items"]) == 5
+    neighbor_ids = [item["item_id"] for item in body["items"]]
+    assert 1 not in neighbor_ids
+    assert len(set(neighbor_ids)) == 5
+    for item in body["items"]:
+        assert 0.0 <= float(item["match_score"]) <= 1.0
+        assert item["why"].strip()
+        assert "raw_score" in item
+
+    missing = client.get("/similar", params={"item_id": 9999, "k": 3})
+    assert missing.status_code == 404
+
+
+def test_genre_filter_keeps_matching_titles(client: TestClient) -> None:
+    genres = client.get("/genres")
+    assert genres.status_code == 200
+    assert "Drama" in genres.json()["genres"]
+
+    body = client.get("/recommend", params={"user_id": 1, "k": 6, "genre": "Drama"}).json()
+    assert body["genre"] == "Drama"
+    assert body["items"]
+    for group in ("candidates", "items", "baseline"):
+        for item in body[group]:
+            names = item["genres"].split("|")
+            assert "Drama" in names
+
+
+def test_empty_genre_filter_matches_unfiltered_recommend(client: TestClient) -> None:
+    plain = client.get("/recommend", params={"user_id": 1, "k": 5}).json()
+    empty = client.get("/recommend", params={"user_id": 1, "k": 5, "genre": ""}).json()
+    all_genres = client.get("/recommend", params={"user_id": 1, "k": 5, "genre": "all"}).json()
+    plain_ids = [item["item_id"] for item in plain["items"]]
+    assert [item["item_id"] for item in empty["items"]] == plain_ids
+    assert [item["item_id"] for item in all_genres["items"]] == plain_ids
+    assert empty["genre"] == ""
+    assert all_genres["genre"] == ""
+
