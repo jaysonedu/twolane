@@ -586,6 +586,32 @@ class RecommenderService:
         self.recommendation_history.record(result)
         return result
 
+    def compare_users(self, left_user_id: int, right_user_id: int, k: int = SETTINGS.default_k) -> dict[str, Any]:
+        k = max(1, min(int(k), 40))
+        left = self.recommend(user_id=int(left_user_id), k=k)
+        right = self.recommend(user_id=int(right_user_id), k=k)
+        left_history = {int(item_id) for item_id in self.seen.get(int(left_user_id), set())}
+        right_history = {int(item_id) for item_id in self.seen.get(int(right_user_id), set())}
+        shared_history_ids = sorted(left_history & right_history)
+        left_ids = [int(item["item_id"]) for item in left["items"]]
+        right_ids = [int(item["item_id"]) for item in right["items"]]
+        shared_ids = [item_id for item_id in left_ids if item_id in set(right_ids)]
+        left_genres = self._history_genres(int(left_user_id)) | self._preferred_genres(int(left_user_id))
+        right_genres = self._history_genres(int(right_user_id)) | self._preferred_genres(int(right_user_id))
+        return {
+            "k": k,
+            "left": left,
+            "right": right,
+            "shared_history": [self._item_payload(item_id) for item_id in shared_history_ids if item_id in self.items.index],
+            "shared_recommendations": [
+                item for item in left["items"] if int(item["item_id"]) in set(shared_ids)
+            ],
+            "genre_overlap": genre_jaccard(sorted(left_genres), sorted(right_genres)),
+            "left_genres": sorted(left_genres),
+            "right_genres": sorted(right_genres),
+            "same_user": int(left_user_id) == int(right_user_id),
+        }
+
     def recommendation_log(self, user_id: int, limit: int = 8) -> dict[str, Any]:
         return {
             "user_id": int(user_id),

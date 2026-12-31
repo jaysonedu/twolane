@@ -342,6 +342,26 @@
     <div class="banner" id="banner"></div>
     <div class="status" id="status">Load a user to send a request down both lanes.</div>
     <div class="chips" id="chips" aria-label="Genre filters"></div>
+    <section class="catalog" id="compare-panel">
+      <h2>Compare two users</h2>
+      <div class="catalog-bar">
+        <label>Left user <select id="compare-left"></select></label>
+        <label>Right user <select id="compare-right"></select></label>
+        <button class="ghost" type="button" id="compare-run">Compare users</button>
+      </div>
+      <p class="status" id="compare-status">Choose two users to compare train history and ranked lists.</p>
+      <div class="compare">
+        <div>
+          <h2>Left ranked list</h2>
+          <div class="track" id="compare-left-list"></div>
+        </div>
+        <div>
+          <h2>Right ranked list</h2>
+          <div class="track" id="compare-right-list"></div>
+        </div>
+      </div>
+      <p class="status" id="compare-shared"></p>
+    </section>
     <section class="history" id="history-panel">
       <h2>Recent train history</h2>
       <div class="track" id="history"></div>
@@ -540,10 +560,44 @@
       }).join("");
     }
 
+    function fillUserSelect(select, ids) {
+      select.innerHTML = ids.map(id => `<option value="${id}">user ${id}</option>`).join("");
+    }
+
     async function loadUsers() {
       const res = await fetch("/users");
       const data = await res.json();
       userSelect.innerHTML = data.user_ids.map(id => `<option value="${id}">user ${id}</option>`).join("");
+      fillUserSelect(document.getElementById("compare-left"), data.user_ids);
+      fillUserSelect(document.getElementById("compare-right"), data.user_ids);
+      if (data.user_ids.length > 1) document.getElementById("compare-right").value = String(data.user_ids[1]);
+    }
+
+    async function compareUsers() {
+      const leftId = document.getElementById("compare-left").value;
+      const rightId = document.getElementById("compare-right").value;
+      const k = Number(document.getElementById("k").value || 8);
+      const res = await fetch(`/compare?left_user_id=${leftId}&right_user_id=${rightId}&k=${k}`);
+      const status = document.getElementById("compare-status");
+      const shared = document.getElementById("compare-shared");
+      if (!res.ok) {
+        status.textContent = "Compare request failed.";
+        return;
+      }
+      const data = await res.json();
+      const overlap = Math.round(Number(data.genre_overlap || 0) * 100);
+      status.textContent = `user ${data.left.user_id} vs user ${data.right.user_id} · genre overlap ${overlap}% · shared history ${data.shared_history.length}`;
+      const leftItems = data.left.items || [];
+      const rightItems = data.right.items || [];
+      document.getElementById("compare-left-list").innerHTML = leftItems.length
+        ? leftItems.map((item, i) => card(item, i)).join("")
+        : placeholder("Empty left list", "No ranked titles for the left user.");
+      document.getElementById("compare-right-list").innerHTML = rightItems.length
+        ? rightItems.map((item, i) => card(item, i)).join("")
+        : placeholder("Empty right list", "No ranked titles for the right user.");
+      const sharedTitles = (data.shared_recommendations || []).map(item => item.title);
+      const historyTitles = (data.shared_history || []).slice(0, 6).map(item => item.title);
+      shared.textContent = `Shared ranked titles: ${sharedTitles.join(", ") || "none"}. Shared train titles: ${historyTitles.join(", ") || "none"}.`;
     }
 
     async function loadGenres() {
@@ -726,6 +780,7 @@
       if (!cardNode) return;
       showSimilar(cardNode.getAttribute("data-item-id"));
     });
+    document.getElementById("compare-run").addEventListener("click", compareUsers);
     document.getElementById("catalog-search").addEventListener("click", loadCatalog);
     document.getElementById("catalog-query").addEventListener("input", scheduleCatalogSearch);
     document.getElementById("catalog-query").addEventListener("search", loadCatalog);

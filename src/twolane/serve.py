@@ -144,6 +144,19 @@ def explain(user_id: int = Query(...), item_id: int = Query(...)) -> JSONRespons
     return JSONResponse(payload)
 
 
+@app.get("/compare")
+def compare(
+    left_user_id: int = Query(...),
+    right_user_id: int = Query(...),
+    k: int = Query(8, ge=1, le=40),
+) -> JSONResponse:
+    try:
+        service = get_service()
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    return JSONResponse(service.compare_users(left_user_id, right_user_id, k=k))
+
+
 @app.get("/similar")
 def similar(item_id: int = Query(...), k: int = Query(8, ge=1, le=40)) -> JSONResponse:
     try:
