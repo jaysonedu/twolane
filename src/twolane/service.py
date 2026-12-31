@@ -8,7 +8,13 @@ from typing import Any
 import numpy as np
 
 from twolane.config import SETTINGS
-from twolane.explain import cosine_to_match_score, match_percent, unit_interval, why_recommended
+from twolane.explain import (
+    cosine_to_match_score,
+    match_percent,
+    unit_interval,
+    why_recommended,
+    why_similar,
+)
 from twolane.features import split_genres
 from twolane.paths import ARTIFACTS_DIR
 from twolane.popularity import PopularityBaseline
@@ -68,6 +74,37 @@ class RecommenderService:
 
     def known_user_ids(self) -> list[int]:
         return [int(uid) for uid in self.store.user_ids]
+
+    def catalog_genres(self) -> list[str]:
+        return list(self.store.genres)
+
+    def normalize_genre(self, genre: str | None) -> str | None:
+        if genre is None:
+            return None
+        text = str(genre).strip()
+        if not text or text.lower() == "all":
+            return None
+        for name in self.store.genres:
+            if name.lower() == text.lower():
+                return name
+        return text
+
+    def item_matches_genre(self, item_id: int, genre: str | None) -> bool:
+        if not genre:
+            return True
+        if item_id not in self.items.index:
+            return False
+        names = {name.lower() for name in split_genres(self.items.loc[item_id, "genres"])}
+        return genre.lower() in names
+
+    def _filter_pairs(
+        self,
+        pairs: list[tuple[int, float]],
+        genre: str | None,
+    ) -> list[tuple[int, float]]:
+        if not genre:
+            return pairs
+        return [(item_id, score) for item_id, score in pairs if self.item_matches_genre(item_id, genre)]
 
     def _item_payload(self, item_id: int, extra: dict[str, Any] | None = None) -> dict[str, Any]:
         row = self.items.loc[item_id]
@@ -169,39 +206,63 @@ class RecommenderService:
             extra["genre_overlap"] = float(genre_overlap)
         return extra
 
-    def recommend(self, user_id: int, k: int = SETTINGS.default_k) -> dict[str, Any]:
+    def _popularity_payloads(
+        self,
+        user_id: int,
+        seen: set[int],
+        k: int,
+        genre: str | None,
+        *,
+        cold_start: bool,
+    ) -> list[dict[str, Any]]:
+        pool_k = len(self.popularity.ranked_items) if genre else k
+        popular = self._filter_pairs(self.popularity.recommend(user_id, seen, k=pool_k), genre)[:k]
+        items = []
+        for item_id, score in popular:
+            match = unit_interval(score / self.max_popularity if self.max_popularity else 0.0)
+            items.append(
+                self._item_payload(
+                    item_id,
+                    self._explain_fields(
+                        item_id,
+                        user_id=user_id,
+                        lane="popularity",
+                        score=match,
+                        raw_score=float(score),
+                        match_score=match,
+                        popularity=match,
+                        cold_start=cold_start,
+                    ),
+                )
+            )
+        return items
+
+    def recommend(
+        self,
+        user_id: int,
+        k: int = SETTINGS.default_k,
+        genre: str | None = None,
+    ) -> dict[str, Any]:
         started = time.perf_counter()
         k = max(1, min(int(k), 40))
+        genre = self.normalize_genre(genre)
         known = user_id in self.store.user_index
         seen = set(self.seen.get(user_id, set())) if known else set()
         history = self.user_history(user_id) if known else []
+        retrieve_k = len(self.store.item_ids) if genre else SETTINGS.retrieve_k
 
         if not known:
-            popular = self.popularity.recommend(user_id, seen, k=k)
-            items = []
-            for item_id, score in popular:
-                match = unit_interval(score / self.max_popularity if self.max_popularity else 0.0)
-                items.append(
-                    self._item_payload(
-                        item_id,
-                        self._explain_fields(
-                            item_id,
-                            user_id=user_id,
-                            lane="popularity",
-                            score=match,
-                            raw_score=float(score),
-                            match_score=match,
-                            popularity=match,
-                            cold_start=True,
-                        ),
-                    )
-                )
+            items = self._popularity_payloads(user_id, seen, k, genre, cold_start=True)
+            message = "Unknown user; falling back to popularity."
+            if genre and not items:
+                message = f"Unknown user; no popular titles match genre {genre}."
             result = {
                 "user_id": user_id,
                 "k": k,
+                "genre": genre or "",
                 "cold_start": True,
                 "strategy": "popularity",
-                "message": "Unknown user; falling back to popularity.",
+                "message": message,
                 "history": history,
                 "candidates": items,
                 "items": items,
@@ -214,8 +275,9 @@ class RecommenderService:
                 self.index,
                 user_id,
                 seen,
-                k=SETTINGS.retrieve_k,
+                k=retrieve_k,
             )
+            candidates = self._filter_pairs(candidates, genre)[: SETTINGS.retrieve_k]
             candidate_payload = []
             for item_id, score in candidates:
                 match = cosine_to_match_score(score)
@@ -277,29 +339,17 @@ class RecommenderService:
                         )
                     )
                 strategy = "two-tower+ranker"
-            baseline = []
-            for item_id, score in self.popularity.recommend(user_id, seen, k=k):
-                match = unit_interval(score / self.max_popularity if self.max_popularity else 0.0)
-                baseline.append(
-                    self._item_payload(
-                        item_id,
-                        self._explain_fields(
-                            item_id,
-                            user_id=user_id,
-                            lane="popularity",
-                            score=match,
-                            raw_score=float(score),
-                            match_score=match,
-                            popularity=match,
-                        ),
-                    )
-                )
+            baseline = self._popularity_payloads(user_id, seen, k, genre, cold_start=False)
+            message = ""
+            if genre and not items:
+                message = f"No unseen titles match genre {genre}."
             result = {
                 "user_id": user_id,
                 "k": k,
+                "genre": genre or "",
                 "cold_start": False,
                 "strategy": strategy,
-                "message": "",
+                "message": message,
                 "history": history,
                 "candidates": candidate_payload,
                 "items": items,
@@ -310,6 +360,37 @@ class RecommenderService:
         self.latency.add(latency_ms)
         result["latency_ms"] = latency_ms
         return result
+
+    def similar(self, item_id: int, k: int = SETTINGS.default_k) -> dict[str, Any]:
+        k = max(1, min(int(k), 40))
+        item_id = int(item_id)
+        if item_id not in self.index.id_to_row or item_id not in self.items.index:
+            raise KeyError(f"unknown item_id {item_id}")
+        seed = self._item_payload(item_id)
+        neighbors = self.index.neighbors(item_id, k=k)
+        items = []
+        for neighbor_id, score in neighbors:
+            match = cosine_to_match_score(score)
+            items.append(
+                self._item_payload(
+                    neighbor_id,
+                    {
+                        "score": float(score),
+                        "raw_score": float(score),
+                        "tower_score": float(score),
+                        "match_score": match,
+                        "match_percent": match_percent(match),
+                        "why": why_similar(
+                            seed["title"],
+                            seed["genres"],
+                            str(self.items.loc[neighbor_id, "genres"]),
+                            match,
+                        ),
+                        "lane": "similar",
+                    },
+                )
+            )
+        return {"item_id": item_id, "k": k, "seed": seed, "items": items}
 
     def metrics(self) -> dict[str, Any]:
         return {

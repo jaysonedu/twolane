@@ -154,6 +154,22 @@
     }
     .history .track { padding-bottom: 0; }
     .history .card { min-height: 112px; flex-basis: 180px; }
+    .card { cursor: pointer; }
+    .similar {
+      display: none;
+      background: var(--asphalt-2);
+      border: 1px solid #32352d;
+      padding: 16px 18px;
+    }
+    .similar.open { display: block; }
+    .similar h2 {
+      margin: 0 0 10px;
+      font-size: 13px;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--retrieval);
+      font-weight: 600;
+    }
     .retrieval .score { color: #1d7d6c; }
     .ranking .score { color: #b3531d; }
     .compare {
@@ -187,6 +203,11 @@
       <label>k
         <input id="k" type="number" min="1" max="20" value="8" />
       </label>
+      <label>Genre
+        <select id="genre">
+          <option value="">All genres</option>
+        </select>
+      </label>
       <button type="submit">Run lanes</button>
     </form>
   </header>
@@ -202,6 +223,10 @@
     </section>
     <section class="lane ranking" data-lane="Lane 2 · ranking">
       <div class="track" id="ranking"></div>
+    </section>
+    <section class="similar" id="similar-panel">
+      <h2 id="similar-title">Similar titles</h2>
+      <div class="track" id="similar"></div>
     </section>
     <div class="compare">
       <section class="lane baseline" data-lane="Shoulder · popularity baseline">
@@ -222,6 +247,10 @@
     const ranking = document.getElementById("ranking");
     const baseline = document.getElementById("baseline");
     const historyTrack = document.getElementById("history");
+    const similarPanel = document.getElementById("similar-panel");
+    const similarTrack = document.getElementById("similar");
+    const similarTitle = document.getElementById("similar-title");
+    const genreSelect = document.getElementById("genre");
     const banner = document.getElementById("banner");
     const status = document.getElementById("status");
     const metricsBody = document.getElementById("metrics");
@@ -230,7 +259,7 @@
     function card(item, index) {
       const match = item.match_percent ?? Math.round(Number(item.match_score ?? 0) * 100);
       const why = item.why ? `<div class="why">${item.why}</div>` : "";
-      return `<article class="card">
+      return `<article class="card" data-item-id="${item.item_id}">
         <div class="rank">#${index + 1} · ${item.year}</div>
         <h2>${item.title}</h2>
         <div class="meta">${item.genres.replaceAll("|", " · ")}</div>
@@ -249,13 +278,31 @@
     }
 
     function fill(node, items) {
-      node.innerHTML = items.map((item, i) => card(item, i)).join("");
+      node.innerHTML = items.length
+        ? items.map((item, i) => card(item, i)).join("")
+        : `<article class="card"><div class="rank">empty lane</div><h2>No titles</h2><div class="meta">Nothing matched this request.</div></article>`;
     }
 
     async function loadUsers() {
       const res = await fetch("/users");
       const data = await res.json();
       userSelect.innerHTML = data.user_ids.map(id => `<option value="${id}">user ${id}</option>`).join("");
+    }
+
+    async function loadGenres() {
+      const res = await fetch("/genres");
+      const data = await res.json();
+      const options = (data.genres || []).map(name => `<option value="${name}">${name}</option>`).join("");
+      genreSelect.innerHTML = `<option value="">All genres</option>` + options;
+    }
+
+    async function showSimilar(itemId) {
+      const res = await fetch(`/similar?item_id=${itemId}&k=6`);
+      if (!res.ok) return;
+      const data = await res.json();
+      similarTitle.textContent = `Similar to ${data.seed.title}`;
+      fill(similarTrack, data.items || []);
+      similarPanel.classList.add("open");
     }
 
     async function loadMetrics() {
@@ -279,11 +326,15 @@
       const cold = document.getElementById("cold").value;
       const userId = cold ? Number(cold) : Number(userSelect.value);
       const k = Number(document.getElementById("k").value || 8);
-      const res = await fetch(`/recommend?user_id=${userId}&k=${k}`);
+      const genre = genreSelect.value;
+      const params = new URLSearchParams({ user_id: String(userId), k: String(k) });
+      if (genre) params.set("genre", genre);
+      const res = await fetch(`/recommend?${params.toString()}`);
       const data = await res.json();
-      banner.style.display = data.cold_start ? "block" : "none";
+      banner.style.display = data.cold_start || data.message ? "block" : "none";
       banner.textContent = data.message || "";
-      status.innerHTML = `user <strong>${data.user_id}</strong> · strategy <strong>${data.strategy}</strong> · ${data.latency_ms.toFixed(1)} ms`;
+      similarPanel.classList.remove("open");
+      status.innerHTML = `user <strong>${data.user_id}</strong> · strategy <strong>${data.strategy}</strong>${data.genre ? " · genre <strong>" + data.genre + "</strong>" : ""} · ${data.latency_ms.toFixed(1)} ms`;
       const history = data.history || [];
       historyTrack.innerHTML = history.length
         ? history.map((item, i) => historyCard(item, i)).join("")
@@ -295,7 +346,12 @@
     }
 
     document.getElementById("controls").addEventListener("submit", run);
-    loadUsers().then(() => document.getElementById("controls").requestSubmit());
+    document.body.addEventListener("click", (event) => {
+      const cardNode = event.target.closest(".card[data-item-id]");
+      if (!cardNode) return;
+      showSimilar(cardNode.getAttribute("data-item-id"));
+    });
+    Promise.all([loadUsers(), loadGenres()]).then(() => document.getElementById("controls").requestSubmit());
   </script>
 </body>
 </html>

@@ -3,6 +3,7 @@ from twolane.explain import (
     match_percent,
     unit_interval,
     why_recommended,
+    why_similar,
 )
 
 
@@ -45,3 +46,10 @@ def test_why_text_for_cold_start_mentions_popularity() -> None:
     )
     assert "popular" in text.lower() or "favorite" in text.lower()
     assert "history" in text.lower()
+
+
+def test_why_similar_mentions_seed_title_and_shared_genre() -> None:
+    text = why_similar("Night Shift Radio", "Drama|Sci-Fi", "Drama|Mystery", 0.81)
+    assert "Night Shift Radio" in text
+    assert "Drama" in text
+    assert text.endswith(".")

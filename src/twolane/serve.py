@@ -40,13 +40,39 @@ def health() -> dict[str, str]:
 
 
 @app.get("/recommend")
-def recommend(user_id: int = Query(...), k: int = Query(10, ge=1, le=40)) -> JSONResponse:
+def recommend(
+    user_id: int = Query(...),
+    k: int = Query(10, ge=1, le=40),
+    genre: str | None = Query(None),
+) -> JSONResponse:
     try:
         service = get_service()
     except FileNotFoundError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
-    payload = service.recommend(user_id=user_id, k=k)
+    payload = service.recommend(user_id=user_id, k=k, genre=genre)
     return JSONResponse(payload)
+
+
+@app.get("/similar")
+def similar(item_id: int = Query(...), k: int = Query(8, ge=1, le=40)) -> JSONResponse:
+    try:
+        service = get_service()
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    try:
+        payload = service.similar(item_id=item_id, k=k)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return JSONResponse(payload)
+
+
+@app.get("/genres")
+def genres() -> dict[str, list[str]]:
+    try:
+        service = get_service()
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    return {"genres": service.catalog_genres()}
 
 
 @app.get("/metrics")

@@ -13,6 +13,16 @@ def test_index_excludes_seen_and_returns_k() -> None:
     assert [item_id for item_id, _ in hits] == [11, 12]
 
 
+def test_index_neighbors_exclude_the_query_item() -> None:
+    item_ids = np.array([10, 11, 12, 13], dtype=np.int64)
+    embeddings = np.eye(4, dtype=np.float32)
+    index = EmbeddingIndex(item_ids, embeddings)
+    hits = index.neighbors(10, k=2)
+    neighbor_ids = [item_id for item_id, _ in hits]
+    assert 10 not in neighbor_ids
+    assert len(neighbor_ids) == 2
+
+
 def test_toy_train_and_retrieve(tmp_path) -> None:
     summary = train_two_tower(epochs=1, artifacts_dir=tmp_path)
     assert summary["n_pairs"] > 0
