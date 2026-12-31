@@ -20,6 +20,7 @@ from twolane.explain import (
 )
 from twolane.features import split_genres
 from twolane.feedback import FeedbackStore
+from twolane.rec_history import RecommendationHistory
 from twolane.paths import ARTIFACTS_DIR, PROCESSED_DIR
 from twolane.popularity import PopularityBaseline
 from twolane.prepare import load_processed
@@ -50,9 +51,17 @@ class LatencyTracker:
 
 
 class RecommenderService:
-    def __init__(self, artifacts_dir: Path | None = None, feedback_path: Path | None = None) -> None:
+    def __init__(
+        self,
+        artifacts_dir: Path | None = None,
+        feedback_path: Path | None = None,
+        history_path: Path | None = None,
+    ) -> None:
         self.artifacts_dir = artifacts_dir or ARTIFACTS_DIR
         self.feedback = FeedbackStore(feedback_path or (self.artifacts_dir / "feedback.jsonl"))
+        self.recommendation_history = RecommendationHistory(
+            history_path or (self.artifacts_dir / "recommendation_history.jsonl")
+        )
         self.tables = load_processed()
         self.items = self.tables["items"].set_index("item_id")
         self.users = self.tables["users"].set_index("user_id")
@@ -574,7 +583,14 @@ class RecommenderService:
         latency_ms = (time.perf_counter() - started) * 1000.0
         self.latency.add(latency_ms)
         result["latency_ms"] = latency_ms
+        self.recommendation_history.record(result)
         return result
+
+    def recommendation_log(self, user_id: int, limit: int = 8) -> dict[str, Any]:
+        return {
+            "user_id": int(user_id),
+            "recommendations": self.recommendation_history.for_user(user_id, limit=limit),
+        }
 
     def similar(self, item_id: int, k: int = SETTINGS.default_k) -> dict[str, Any]:
         k = max(1, min(int(k), 40))

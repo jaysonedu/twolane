@@ -37,6 +37,7 @@ def test_health_recommend_metrics_and_cold_start(client: TestClient) -> None:
     assert home.status_code == 200
     assert "twolane" in home.text
     assert "Lane 1" in home.text
+    assert "Recommendation history" in home.text
     assert "pool.slice(0, data.k || k)" in home.text
     assert "Search catalog" in home.text
     assert "diversify" in home.text
