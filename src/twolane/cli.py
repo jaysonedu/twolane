@@ -4,8 +4,9 @@ import argparse
 import json
 import sys
 
-from twolane.evaluate import evaluate_popularity
+from twolane.evaluate import evaluate_popularity, evaluate_two_tower
 from twolane.prepare import prepare
+from twolane.train import train_two_tower
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -41,16 +42,24 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(summary, indent=2))
         return 0
 
+    if args.command == "train":
+        summary = train_two_tower(source=args.source)
+        print(json.dumps(summary, indent=2))
+        return 0
+
     if args.command == "evaluate":
-        if args.model != "popularity":
-            print("two-tower and ranked evaluation land with the model PRs.", file=sys.stderr)
+        if args.model == "popularity":
+            metrics = evaluate_popularity(k=args.k)
+        elif args.model == "two-tower":
+            metrics = evaluate_two_tower(k=args.k)
+        else:
+            print("ranked evaluation lands with the ranker PR.", file=sys.stderr)
             return 2
-        metrics = evaluate_popularity(k=args.k)
         print(json.dumps(metrics, indent=2))
         return 0
 
-    if args.command in {"train", "serve"}:
-        print(f"{args.command} is not available until the model and serving PRs land.", file=sys.stderr)
+    if args.command == "serve":
+        print("serve is not available until the serving PR lands.", file=sys.stderr)
         return 2
 
     parser.error(f"unknown command {args.command}")
