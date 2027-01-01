@@ -772,3 +772,8 @@ def diversity_sweep(
     return call_service(
         lambda service: service.diversity_sweep(user_id, k, similarity, genre, year_min, year_max, retrieve_k)
     )
+
+
+@app.get("/metrics/beyond-accuracy")
+def beyond_accuracy_metrics(k: int = Query(10, ge=1, le=40)) -> JSONResponse:
+    return call_service(lambda service: service.beyond_accuracy(k))

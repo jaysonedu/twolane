@@ -36,6 +36,9 @@ def build_parser() -> argparse.ArgumentParser:
     )
     eval_p.add_argument("-k", type=int, default=10)
 
+    beyond_p = sub.add_parser("beyond-accuracy", help="Measure coverage, diversity, and popularity bias.")
+    beyond_p.add_argument("-k", type=int, default=10)
+
     serve_p = sub.add_parser("serve", help="Start the FastAPI recommendation service.")
     serve_p.add_argument("--host", default="127.0.0.1")
     serve_p.add_argument("--port", type=int, default=8000)
@@ -83,6 +86,12 @@ def main(argv: list[str] | None = None) -> int:
         else:
             metrics = evaluate_ranked(k=args.k)
         print(json.dumps(metrics, indent=2))
+        return 0
+
+    if args.command == "beyond-accuracy":
+        from twolane.service import RecommenderService
+
+        print(json.dumps(RecommenderService().beyond_accuracy(args.k), indent=2))
         return 0
 
     if args.command == "serve":
