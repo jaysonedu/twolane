@@ -206,7 +206,20 @@
     }
     .retrieval .score { color: #1d7d6c; }
     .ranking .score { color: #b3531d; }
-    .history .card, .drawer .card, .catalog .card, .watchlist .card { min-height: 118px; flex-basis: 188px; cursor: pointer; }
+    .history .card, .drawer .card, .catalog .card, .watchlist .card, .recent .card { min-height: 118px; flex-basis: 188px; cursor: pointer; }
+    .recent {
+      background: var(--asphalt-2);
+      border: 1px solid var(--line);
+      padding: 16px 18px 14px;
+    }
+    .recent h2 {
+      margin: 0 0 10px;
+      font-size: 13px;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      font-weight: 600;
+      color: var(--paint);
+    }
     .watchlist {
       background: var(--asphalt-2);
       border: 1px solid var(--line);
@@ -421,6 +434,11 @@
       <p class="status" id="watchlist-status">Save a title from catalog or a lane, then open this list later.</p>
       <div class="track" id="watchlist"></div>
     </section>
+    <section class="recent" id="recent-panel">
+      <h2>Recently viewed</h2>
+      <p class="status" id="recent-status">Open a title to record it here, then reopen one from this list.</p>
+      <div class="track" id="recent"></div>
+    </section>
     <section class="notes" id="hidden-panel">
       <h2>Hidden titles</h2>
       <p class="status" id="hidden-status">Hide a recommended title to keep it off later lists, then restore it here.</p>
@@ -509,6 +527,8 @@
     const watchlistTrack = document.getElementById("watchlist");
     const watchlistStatus = document.getElementById("watchlist-status");
     let watchlistIds = new Set();
+    const recentTrack = document.getElementById("recent");
+    const recentStatus = document.getElementById("recent-status");
     const notesTrack = document.getElementById("notes");
     const notesStatus = document.getElementById("notes-status");
     let notesById = {};
@@ -685,6 +705,17 @@
       </div>`;
     }
 
+    function recentCard(item, index) {
+      return `<div class="card" data-item-id="${item.item_id}">
+        <div class="rank">viewed ${index + 1} · ${item.year}</div>
+        <h2>${escapeHtml(item.title)}</h2>
+        ${genreChips(item.genres)}
+        <div class="card-actions">
+          <button type="button" data-open-title="${item.item_id}">Reopen</button>
+        </div>
+      </div>`;
+    }
+
     function similarCard(item, index) {
       const why = item.why ? `<div class="why">${escapeHtml(item.why)}</div>` : "";
       return `<button class="card" type="button" data-item-id="${item.item_id}">
@@ -843,6 +874,8 @@
         return;
       }
       const data = await res.json();
+      if (requestId !== similarRequestId) return;
+      await recordRecentView(data.item_id);
       if (requestId !== similarRequestId) return;
       similarTitle.textContent = data.title || "Title detail";
       similarSeed.textContent = `${data.year} · ${String(data.genres || "").replaceAll("|", " · ")}`;
@@ -1133,6 +1166,29 @@
       await loadCatalog();
     }
 
+    async function loadRecent(userId) {
+      const res = await fetch(`/users/${userId}/recent`);
+      if (!res.ok) {
+        recentTrack.innerHTML = placeholder("Recently viewed unavailable", "Opened titles could not be loaded.");
+        return;
+      }
+      const data = await res.json();
+      const items = data.items || [];
+      recentStatus.textContent = items.length
+        ? `${items.length} recently viewed title${items.length === 1 ? "" : "s"} for user ${data.user_id}.`
+        : "Open a title to record it here, then reopen one from this list.";
+      recentTrack.innerHTML = items.length
+        ? items.map((item, i) => recentCard(item, i)).join("")
+        : placeholder("No recently viewed titles", "Open a catalog or recommended title to keep it here.");
+    }
+
+    async function recordRecentView(itemId) {
+      const userId = currentUserId();
+      const res = await fetch(`/users/${userId}/recent/${itemId}`, { method: "POST" });
+      if (!res.ok) return;
+      await loadRecent(userId);
+    }
+
     async function loadWatchlist(userId) {
       const res = await fetch(`/users/${userId}/watchlist`);
       if (!res.ok) {
@@ -1229,6 +1285,7 @@
         : placeholder("No live events", "Like or hide a title to record session feedback.");
       await loadRecommendationHistory(data.user_id);
       await loadWatchlist(data.user_id);
+      await loadRecent(data.user_id);
       await loadHidden(data.user_id);
       await loadNotes(data.user_id);
       await loadTaste(data.user_id);
