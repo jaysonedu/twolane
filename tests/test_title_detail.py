@@ -28,6 +28,8 @@ def test_title_detail_returns_catalog_fields_similar_and_actions(tmp_path: Path)
             assert "showTitleDetail" in home.text
             assert "data-open-title" in home.text
             assert "/items/" in home.text
+            assert "overflow-wrap: anywhere" in home.text
+            assert ".drawer .card-actions { flex-wrap: wrap; }" in home.text
 
             catalog = client.get("/catalog", params={"q": "lantern", "limit": 8}).json()
             assert [item["title"] for item in catalog["items"]] == ["Lantern District", "Paper Lanterns"]

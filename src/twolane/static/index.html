@@ -291,7 +291,7 @@
       position: fixed;
       top: 0;
       right: 0;
-      width: min(420px, 100%);
+      width: min(460px, 100%);
       height: 100%;
       background: #1b1d18;
       border-left: 3px solid var(--retrieval);
@@ -315,6 +315,9 @@
       padding: 14px;
       display: grid;
       gap: 8px;
+      width: 100%;
+      min-width: 0;
+      max-width: 100%;
     }
     .reason-block h3 {
       margin: 8px 0 0;
@@ -323,9 +326,11 @@
       text-transform: uppercase;
     }
     .reason-row { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; }
-    .reason-row span { color: #5c584e; }
-    .drawer .track { flex-direction: column; overflow: visible; }
+    .reason-row span { color: #5c584e; flex: 0 0 auto; }
+    .reason-row strong { text-align: right; overflow-wrap: anywhere; min-width: 0; }
+    .drawer .track { flex-direction: column; overflow: visible; min-width: 0; }
     .drawer .card { flex-basis: auto; width: 100%; }
+    .drawer .card-actions { flex-wrap: wrap; }
     .drawer-head {
       display: flex;
       justify-content: space-between;
