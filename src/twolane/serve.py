@@ -495,6 +495,28 @@ def clear_note(user_id: int, item_id: int) -> JSONResponse:
     return JSONResponse(result)
 
 
+@app.get("/users/{user_id}/recent")
+def user_recent(user_id: int) -> dict:
+    try:
+        service = get_service()
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    return service.user_recent(user_id)
+
+
+@app.post("/users/{user_id}/recent/{item_id}")
+def record_recent(user_id: int, item_id: int) -> JSONResponse:
+    try:
+        service = get_service()
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    try:
+        result = service.record_recent(user_id, item_id)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return JSONResponse(result)
+
+
 @app.get("/users/{user_id}/watchlist")
 def user_watchlist(user_id: int) -> dict:
     try:

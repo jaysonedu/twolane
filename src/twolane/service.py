@@ -22,6 +22,7 @@ from twolane.explain import (
 from twolane.features import split_genres
 from twolane.feedback import FeedbackStore
 from twolane.notes import TitleNoteStore
+from twolane.recent import RecentlyViewedStore
 from twolane.rec_history import RecommendationHistory
 from twolane.taste import TasteStore
 from twolane.watchlist import WatchlistStore
@@ -64,6 +65,7 @@ class RecommenderService:
         taste_path: Path | None = None,
         cold_start_path: Path | None = None,
         notes_path: Path | None = None,
+        recent_path: Path | None = None,
     ) -> None:
         self.artifacts_dir = artifacts_dir or ARTIFACTS_DIR
         self.feedback = FeedbackStore(feedback_path or (self.artifacts_dir / "feedback.jsonl"))
@@ -74,6 +76,7 @@ class RecommenderService:
         self.taste = TasteStore(taste_path or (self.artifacts_dir / "taste.json"))
         self.cold_start = ColdStartStore(cold_start_path or (self.artifacts_dir / "cold_start.json"))
         self.notes = TitleNoteStore(notes_path or (self.artifacts_dir / "notes.json"))
+        self.recent = RecentlyViewedStore(recent_path or (self.artifacts_dir / "recent.json"))
         self.tables = load_processed()
         self.items = self.tables["items"].set_index("item_id")
         self.users = self.tables["users"].set_index("user_id")
@@ -213,6 +216,27 @@ class RecommenderService:
             "why",
             "browse_genre",
         ]
+        return payload
+
+    def user_recent(self, user_id: int) -> dict[str, Any]:
+        items: list[dict[str, Any]] = []
+        for row in self.recent.for_user(int(user_id)):
+            item_id = int(row["item_id"])
+            extra = {"timestamp": int(row["timestamp"])}
+            if item_id in self.items.index:
+                items.append(self._item_payload(item_id, extra))
+            else:
+                items.append({"item_id": item_id, "title": "", "genres": "", "year": 0, **extra})
+        return {"user_id": int(user_id), "items": items, "n": len(items)}
+
+    def record_recent(self, user_id: int, item_id: int) -> dict[str, Any]:
+        if int(item_id) not in self.items.index:
+            raise KeyError(f"unknown item_id {item_id}")
+        recorded = self.recent.record(int(user_id), int(item_id))
+        payload = self.user_recent(int(user_id))
+        payload["ok"] = True
+        payload["event"] = recorded
+        payload["item"] = self.item_detail(int(item_id))
         return payload
 
     def normalize_genre(self, genre: str | None) -> str | None:
