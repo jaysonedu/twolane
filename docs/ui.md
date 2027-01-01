@@ -13,11 +13,11 @@ The page at `/` is a single static file served by FastAPI. The header links to `
 7. The title-notes panel lists short notes. Note on a catalog or dispatch card fills the editor. Save note writes `/users/{id}/notes/{item_id}`. Clear drops a saved note.
 8. The taste profile shows preferred genres and titles. Genre chips toggle, Prefer on a catalog card adds a title, and Save taste writes `/users/{id}/taste`. Later `/recommend` calls use the edited profile.
 9. The Cold start panel lists titles a new user picked. Seed on a catalog card adds a pick. Seed recommendations posts `/users/{id}/cold-start` and reruns the lanes.
-10. The catalog panel searches titles and reports catalog stats. Typing, Enter, or Search catalog refreshes the cards. A slower earlier catalog response is ignored, and every card title contains the current query. Catalog genre chips browse titles by genre from `/catalog/genres` without rerunning the lanes. The top genre chips still filter recommendations, and they also filter the catalog when no catalog genre is selected. Catalog cards also offer Save for the watchlist, Prefer for the taste profile, Seed for cold start, Note, and Browse genre.
+10. The catalog panel searches titles and reports catalog stats. Typing, Enter, or Search catalog refreshes the cards. A slower earlier catalog response is ignored, and every card title contains the current query. Catalog genre chips browse titles by genre from `/catalog/genres` without rerunning the lanes. The top genre chips still filter recommendations, and they also filter the catalog when no catalog genre is selected. Catalog cards also offer Open, Save for the watchlist, Prefer for the taste profile, Seed for cold start, Note, and Browse genre.
 11. Lane 1 shows the top `k` retrieval candidates with cosine mapped to a match percentage. The status line still reports how many candidates the tower retrieved.
-12. Lane 2 shows the ranker's ordered list and rank probability. Cards show why-text, factor names, and Like / Hide / Save / Note / Why buttons.
+12. Lane 2 shows the ranker's ordered list and rank probability. Cards show why-text, factor names, and Open / Like / Hide / Save / Note / Why buttons.
 13. The shoulder lists the popularity baseline for the same user and filter.
-14. Clicking a card opens a drawer of `/similar` neighbors from the item tower. The drawer stays hidden until that click, and Close clears it. Like and Hide post `/feedback` and then rerun the lanes so a hidden title drops out. Restore on the hidden-titles panel brings that title back. Save keeps the title on the watchlist without changing the ranked order. Note writes a short reminder for that title. Why opens the same drawer with retrieval rank, ranker score, and the factor list for that one recommendation.
+14. Clicking a card, or Open on a card, opens a drawer from `/items/{id}/detail` with catalog fields, similar titles, and the actions already on catalog and lane cards. The drawer stays hidden until that click, and Close clears it. Like and Hide post `/feedback` and then rerun the lanes so a hidden title drops out. Restore on the hidden-titles panel brings that title back. Save keeps the title on the watchlist without changing the ranked order. Note writes a short reminder for that title. Why opens the same drawer with retrieval rank, ranker score, and the factor list for that one recommendation. Watchlist Similar still opens item-tower neighbors for a saved title.
 
 ## Empty and cold-start states
 
@@ -25,4 +25,4 @@ Unknown users skip personal history. With no picks, the history rail explains th
 
 ## Query helpers
 
-The UI reads optional query parameters so a reviewer can open a prepared view: `user_id`, `cold`, `k`, `genre`, `year_min`, `year_max`, `retrieve_k`, `diversify`, `q`, `catalog_genre`, `similar`, and `reason`.
+The UI reads optional query parameters so a reviewer can open a prepared view: `user_id`, `cold`, `k`, `genre`, `year_min`, `year_max`, `retrieve_k`, `diversify`, `q`, `catalog_genre`, `similar`, `detail`, and `reason`.

@@ -14,6 +14,6 @@ Events append to `artifacts/watchlist.jsonl` (gitignored). The latest add or rem
 
 ## Similar titles from a saved title
 
-`GET /users/{user_id}/watchlist/{item_id}/similar?k=` returns item-tower neighbors for a title that is currently on that user's watchlist. Unknown titles return 404. A title that is not saved also returns 404. Similar on a watchlist card opens those neighbors in the drawer. Clicking the saved card still opens the same neighbors.
+`GET /users/{user_id}/watchlist/{item_id}/similar?k=` returns item-tower neighbors for a title that is currently on that user's watchlist. Unknown titles return 404. A title that is not saved also returns 404. Similar on a watchlist card opens those neighbors in the drawer. Clicking the saved card opens title detail with catalog fields, similar titles, and card actions.
 
 Catalog search is unchanged: `q=lantern` still returns Lantern District and Paper Lanterns.

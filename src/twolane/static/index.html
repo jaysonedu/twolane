@@ -291,7 +291,7 @@
       position: fixed;
       top: 0;
       right: 0;
-      width: min(420px, 100%);
+      width: min(460px, 100%);
       height: 100%;
       background: #1b1d18;
       border-left: 3px solid var(--retrieval);
@@ -315,6 +315,9 @@
       padding: 14px;
       display: grid;
       gap: 8px;
+      width: 100%;
+      min-width: 0;
+      max-width: 100%;
     }
     .reason-block h3 {
       margin: 8px 0 0;
@@ -323,9 +326,11 @@
       text-transform: uppercase;
     }
     .reason-row { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; }
-    .reason-row span { color: #5c584e; }
-    .drawer .track { flex-direction: column; overflow: visible; }
+    .reason-row span { color: #5c584e; flex: 0 0 auto; }
+    .reason-row strong { text-align: right; overflow-wrap: anywhere; min-width: 0; }
+    .drawer .track { flex-direction: column; overflow: visible; min-width: 0; }
     .drawer .card { flex-basis: auto; width: 100%; }
+    .drawer .card-actions { flex-wrap: wrap; }
     .drawer-head {
       display: flex;
       justify-content: space-between;
@@ -346,7 +351,7 @@
     <div>
       <div class="mark">Jason Q. Qin · recommender</div>
       <h1>two<span>lane</span> <em>dispatch</em></h1>
-      <p class="lede">Lane 1 retrieves with the two-tower index. Lane 2 ranks those candidates. Click a title to open item-tower neighbors. Why opens the retrieval and rank factors behind one recommendation. Save a title to the watchlist from catalog or dispatch and open it later. Leave a short note on a catalog or recommended title. Edit genre and title preferences on the taste profile. A new user can pick a few titles and get seeded recommendations. <a href="/metrics/view">Offline metrics</a>.</p>
+      <p class="lede">Lane 1 retrieves with the two-tower index. Lane 2 ranks those candidates. Click a title to open catalog fields, similar titles, and the actions already on its card. Why opens the retrieval and rank factors behind one recommendation. Save a title to the watchlist from catalog or dispatch and open it later. Leave a short note on a catalog or recommended title. Edit genre and title preferences on the taste profile. A new user can pick a few titles and get seeded recommendations. <a href="/metrics/view">Offline metrics</a>.</p>
     </div>
     <form class="controls" id="controls">
       <label>User
@@ -582,6 +587,7 @@
         ${factorRow(item)}
         ${noteLine(item.item_id)}
         <div class="card-actions">
+          <button type="button" data-open-title="${item.item_id}">Open</button>
           <button type="button" data-feedback="like" data-item-id="${item.item_id}">Like</button>
           <button type="button" data-feedback="hide" data-item-id="${item.item_id}">Hide</button>
           <button type="button" data-watchlist="add" data-item-id="${item.item_id}">${saveLabel(item.item_id)}</button>
@@ -622,6 +628,7 @@
         ${genreChips(item.genres)}
         ${noteLine(item.item_id)}
         <div class="card-actions">
+          <button type="button" data-open-title="${item.item_id}">Open</button>
           <button type="button" data-watchlist="add" data-item-id="${item.item_id}">${saveLabel(item.item_id)}</button>
           <button type="button" data-taste="add" data-item-id="${item.item_id}">Prefer</button>
           <button type="button" data-cold-seed="${item.item_id}">Seed</button>
@@ -804,6 +811,53 @@
       similarTitle.textContent = "Similar titles";
       similarSeed.textContent = "";
       similarTrack.innerHTML = "";
+    }
+
+    function titleDetailActions(item) {
+      const genre = String(item.genres || "").split("|")[0] || "";
+      return `<div class="card-actions">
+        <button type="button" data-feedback="like" data-item-id="${item.item_id}">Like</button>
+        <button type="button" data-feedback="hide" data-item-id="${item.item_id}">Hide</button>
+        <button type="button" data-watchlist="add" data-item-id="${item.item_id}">${saveLabel(item.item_id)}</button>
+        <button type="button" data-taste="add" data-item-id="${item.item_id}">Prefer</button>
+        <button type="button" data-cold-seed="${item.item_id}">Seed</button>
+        <button type="button" data-note="${item.item_id}">Note</button>
+        <button type="button" data-reason="${item.item_id}">Why</button>
+        <button type="button" data-browse-genre="${escapeHtml(genre)}">Browse genre</button>
+      </div>`;
+    }
+
+    async function showTitleDetail(itemId) {
+      const requestId = ++similarRequestId;
+      similarTitle.textContent = "Title detail";
+      similarSeed.textContent = "Loading catalog fields…";
+      similarTrack.innerHTML = placeholder("Loading", "Fetching catalog fields, similar titles, and card actions.");
+      drawer.classList.add("open");
+      backdrop.classList.add("open");
+      drawer.setAttribute("aria-hidden", "false");
+      const res = await fetch(`/items/${itemId}/detail?k=6`);
+      if (requestId !== similarRequestId) return;
+      if (!res.ok) {
+        similarSeed.textContent = "";
+        similarTrack.innerHTML = placeholder("Title unavailable", "The title detail request failed.");
+        return;
+      }
+      const data = await res.json();
+      if (requestId !== similarRequestId) return;
+      similarTitle.textContent = data.title || "Title detail";
+      similarSeed.textContent = `${data.year} · ${String(data.genres || "").replaceAll("|", " · ")}`;
+      const neighbors = data.similar || [];
+      similarTrack.innerHTML = `<article class="reason-block">
+        <div class="reason-row"><span>Title</span><strong>${escapeHtml(data.title || "")}</strong></div>
+        <div class="reason-row"><span>Year · genres</span><strong>${escapeHtml(data.year)} · ${escapeHtml(String(data.genres || "").replaceAll("|", " · "))}</strong></div>
+        <div class="reason-row"><span>Popularity</span><strong>${formatScore(data.popularity)}</strong></div>
+        <div class="reason-row"><span>Mean rating</span><strong>${formatScore(data.mean_rating)}</strong></div>
+        <div class="reason-row"><span>Train interactions</span><strong>${escapeHtml(data.n_train_interactions ?? "—")}</strong></div>
+        <h3>Card actions</h3>
+        ${titleDetailActions(data)}
+      </article>${neighbors.length
+        ? neighbors.map((item, i) => similarCard(item, i)).join("")
+        : placeholder("No neighbors", "The item tower returned no similar titles.")}`;
     }
 
     function formatScore(value) {
@@ -1390,9 +1444,16 @@
         saveTaste();
         return;
       }
+      const openTitleNode = event.target.closest("[data-open-title]");
+      if (openTitleNode) {
+        event.preventDefault();
+        event.stopPropagation();
+        showTitleDetail(openTitleNode.getAttribute("data-open-title"));
+        return;
+      }
       const cardNode = event.target.closest("[data-item-id]");
       if (!cardNode) return;
-      showSimilar(cardNode.getAttribute("data-item-id"));
+      showTitleDetail(cardNode.getAttribute("data-item-id"));
     });
     document.getElementById("compare-run").addEventListener("click", compareUsers);
     document.getElementById("cold-start-run").addEventListener("click", saveAndSeed);
@@ -1435,6 +1496,8 @@
       await loadCatalog();
       const similarId = new URLSearchParams(window.location.search).get("similar");
       if (similarId) await showSimilar(similarId);
+      const detailId = new URLSearchParams(window.location.search).get("detail");
+      if (detailId) await showTitleDetail(detailId);
       const reasonId = new URLSearchParams(window.location.search).get("reason");
       if (reasonId) await showReason(reasonId);
     });

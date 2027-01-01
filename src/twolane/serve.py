@@ -301,6 +301,19 @@ def item_detail(item_id: int) -> dict:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
+@app.get("/items/{item_id}/detail")
+def title_detail(item_id: int, k: int = Query(6, ge=1, le=40)) -> JSONResponse:
+    try:
+        service = get_service()
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    try:
+        payload = service.title_detail(item_id, k=k)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return JSONResponse(payload)
+
+
 @app.get("/genres")
 def genres() -> dict[str, list[str]]:
     try:
