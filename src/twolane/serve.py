@@ -35,6 +35,12 @@ class NoteIn(BaseModel):
     note: str = Field(..., min_length=1, max_length=180)
 
 
+class SavedSearchIn(BaseModel):
+    query: str = ""
+    genre: str | None = None
+    sort: str | None = None
+
+
 class TasteIn(BaseModel):
     preferred_genres: list[str] = Field(default_factory=list)
     preferred_item_ids: list[int] = Field(default_factory=list)
@@ -516,6 +522,61 @@ def record_recent(user_id: int, item_id: int) -> JSONResponse:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     try:
         result = service.record_recent(user_id, item_id)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return JSONResponse(result)
+
+
+@app.get("/users/{user_id}/saved-searches")
+def user_saved_searches(user_id: int) -> dict:
+    try:
+        service = get_service()
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    return service.user_saved_searches(user_id)
+
+
+@app.post("/users/{user_id}/saved-searches")
+def save_search(user_id: int, payload: SavedSearchIn) -> JSONResponse:
+    try:
+        service = get_service()
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    try:
+        result = service.save_search(
+            user_id,
+            query=payload.query,
+            genre=payload.genre,
+            sort=payload.sort,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return JSONResponse(result)
+
+
+@app.post("/users/{user_id}/saved-searches/{search_id}/run")
+def run_saved_search(user_id: int, search_id: int, limit: int = Query(8, ge=1, le=50)) -> JSONResponse:
+    try:
+        service = get_service()
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    try:
+        result = service.run_saved_search(user_id, search_id, limit=limit)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return JSONResponse(result)
+
+
+@app.delete("/users/{user_id}/saved-searches/{search_id}")
+def delete_saved_search(user_id: int, search_id: int) -> JSONResponse:
+    try:
+        service = get_service()
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    try:
+        result = service.delete_saved_search(user_id, search_id)
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     return JSONResponse(result)
