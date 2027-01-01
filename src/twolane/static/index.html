@@ -496,6 +496,8 @@
       </div>
       <p class="status" id="catalog-browse-status">Browse the catalog by genre without changing the recommendation lanes.</p>
       <div class="chips" id="catalog-genres" aria-label="Catalog genre browse"></div>
+      <p class="status" id="catalog-year-status">Browse the catalog by year without changing the recommendation lanes.</p>
+      <div class="chips" id="catalog-years" aria-label="Catalog year browse"></div>
       <p class="status" id="catalog-stats"></p>
       <div class="track" id="catalog"></div>
     </section>
@@ -577,9 +579,11 @@
     const similarSeed = document.getElementById("similar-seed");
     let activeGenre = "";
     let catalogBrowseGenre = "";
+    let catalogBrowseYear = "";
     let catalogSort = "";
     let catalogGenres = [];
     let catalogGenreCounts = [];
+    let catalogYearCounts = [];
     let catalogRequestId = 0;
     let catalogSearchTimer = 0;
     let similarRequestId = 0;
@@ -823,6 +827,21 @@
         : "Browse the catalog by genre without changing the recommendation lanes.";
     }
 
+    function renderCatalogYearBrowse() {
+      const rows = [{ year: "", n_titles: catalogYearCounts.reduce((sum, row) => sum + Number(row.n_titles || 0), 0) }, ...(catalogYearCounts || [])];
+      const bar = document.getElementById("catalog-years");
+      bar.innerHTML = rows.map(row => {
+        const year = row.year === "" || row.year == null ? "" : String(row.year);
+        const label = year ? `${year} · ${row.n_titles}` : "All years";
+        const active = year === String(catalogBrowseYear || "") ? " active" : "";
+        return `<button class="chip${active}" type="button" data-catalog-year="${escapeHtml(year)}">${escapeHtml(label)}</button>`;
+      }).join("");
+      const status = document.getElementById("catalog-year-status");
+      status.textContent = catalogBrowseYear
+        ? `Browsing catalog titles from ${catalogBrowseYear}.`
+        : "Browse the catalog by year without changing the recommendation lanes.";
+    }
+
     function fillUserSelect(select, ids) {
       select.innerHTML = ids.map(id => `<option value="${id}">user ${id}</option>`).join("");
     }
@@ -873,6 +892,12 @@
         const payload = await browse.json();
         catalogGenreCounts = payload.genres || [];
         renderCatalogGenreBrowse();
+      }
+      const years = await fetch("/catalog/years");
+      if (years.ok) {
+        const payload = await years.json();
+        catalogYearCounts = payload.years || [];
+        renderCatalogYearBrowse();
       }
     }
 
@@ -1472,6 +1497,10 @@
       if (query) params.set("q", query);
       const genre = catalogBrowseGenre || activeGenre;
       if (genre) params.set("genre", genre);
+      if (catalogBrowseYear) {
+        params.set("year_min", String(catalogBrowseYear));
+        params.set("year_max", String(catalogBrowseYear));
+      }
       catalogSort = document.getElementById("catalog-sort").value || "";
       if (catalogSort) params.set("sort", catalogSort);
       const [pageRes, statsRes] = await Promise.all([
@@ -1484,8 +1513,9 @@
       if (catalogQuery() !== query) return;
       const items = (page.items || []).filter((item) => titleMatchesQuery(item.title, query));
       const genreBit = genre ? ` · ${genre}` : "";
+      const yearBit = catalogBrowseYear ? ` · ${catalogBrowseYear}` : "";
       const sortBit = catalogSort ? ` · sorted by ${catalogSort}` : "";
-      catalogStats.innerHTML = `${stats.n_items} titles · ${stats.n_users} users · years ${stats.year_min}–${stats.year_max}${genreBit}${sortBit} · ${page.total} matches`;
+      catalogStats.innerHTML = `${stats.n_items} titles · ${stats.n_users} users · years ${stats.year_min}–${stats.year_max}${genreBit}${yearBit}${sortBit} · ${page.total} matches`;
       catalogTrack.innerHTML = items.length
         ? items.map((item, i) => catalogCard(item, i)).join("")
         : placeholder("No catalog matches", "Try another title search or genre chip.");
@@ -1552,6 +1582,15 @@
         event.stopPropagation();
         catalogBrowseGenre = catalogGenreNode.getAttribute("data-catalog-genre") || "";
         renderCatalogGenreBrowse();
+        loadCatalog();
+        return;
+      }
+      const catalogYearNode = event.target.closest("[data-catalog-year]");
+      if (catalogYearNode) {
+        event.preventDefault();
+        event.stopPropagation();
+        catalogBrowseYear = catalogYearNode.getAttribute("data-catalog-year") || "";
+        renderCatalogYearBrowse();
         loadCatalog();
         return;
       }
@@ -1662,6 +1701,7 @@
       if (params.get("diversify") === "true") document.getElementById("diversify").checked = true;
       if (params.get("q")) document.getElementById("catalog-query").value = params.get("q");
       if (params.get("catalog_genre")) catalogBrowseGenre = params.get("catalog_genre");
+      if (params.get("catalog_year")) catalogBrowseYear = params.get("catalog_year");
       if (params.get("sort")) {
         catalogSort = params.get("sort") || "";
         document.getElementById("catalog-sort").value = catalogSort;
@@ -1672,6 +1712,7 @@
       applyQueryParams();
       renderChips(catalogGenres);
       renderCatalogGenreBrowse();
+      renderCatalogYearBrowse();
       await run();
       await loadCatalog();
       const similarId = new URLSearchParams(window.location.search).get("similar");

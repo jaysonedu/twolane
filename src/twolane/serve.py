@@ -299,6 +299,15 @@ def catalog_genres_endpoint() -> dict:
     return service.catalog_genres_browse()
 
 
+@app.get("/catalog/years")
+def catalog_years_endpoint() -> dict:
+    try:
+        service = get_service()
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    return service.catalog_years_browse()
+
+
 @app.get("/items/{item_id}")
 def item_detail(item_id: int) -> dict:
     try:

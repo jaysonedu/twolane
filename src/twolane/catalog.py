@@ -52,6 +52,21 @@ def genre_browse(items: pd.DataFrame) -> dict[str, Any]:
     return {"n_genres": len(genres), "genres": genres}
 
 
+def year_browse(items: pd.DataFrame) -> dict[str, Any]:
+    frame = items.copy()
+    if "item_id" not in frame.columns:
+        frame = frame.reset_index()
+    counts: dict[int, int] = {}
+    for value in frame["year"].tolist():
+        year = int(value)
+        counts[year] = counts.get(year, 0) + 1
+    years = [
+        {"year": year, "n_titles": counts[year]}
+        for year in sorted(counts, reverse=True)
+    ]
+    return {"n_years": len(years), "years": years}
+
+
 CATALOG_SORTS = ("title", "year", "genre")
 
 
