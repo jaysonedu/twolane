@@ -515,6 +515,31 @@ class RecommenderService:
             "blocked": int(item_id) in self.feedback.blocked_items(user_id),
         }
 
+    def user_hidden(self, user_id: int) -> dict[str, Any]:
+        items: list[dict[str, Any]] = []
+        for event in self.feedback.hidden_events(int(user_id)):
+            item_id = int(event["item_id"])
+            extra = {"event": "hide", "timestamp": int(event["timestamp"])}
+            if item_id in self.items.index:
+                items.append(self._item_payload(item_id, extra))
+            else:
+                items.append({"item_id": item_id, "title": "", "genres": "", "year": 0, **extra})
+        return {"user_id": int(user_id), "items": items, "n": len(items)}
+
+    def restore_hidden(self, user_id: int, item_id: int) -> dict[str, Any]:
+        if int(item_id) not in self.items.index:
+            raise KeyError(f"unknown item_id {item_id}")
+        hidden_ids = {int(event["item_id"]) for event in self.feedback.hidden_events(int(user_id))}
+        if int(item_id) not in hidden_ids:
+            raise ValueError(f"item_id {item_id} is not hidden")
+        recorded = self.feedback.record(int(user_id), int(item_id), "restore")
+        payload = self.user_hidden(int(user_id))
+        payload["ok"] = True
+        payload["event"] = recorded
+        payload["restored"] = True
+        payload["blocked"] = int(item_id) in self.feedback.blocked_items(int(user_id))
+        return payload
+
     def _explain_fields(
         self,
         item_id: int,
