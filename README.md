@@ -62,6 +62,9 @@ Open [http://127.0.0.1:8000](http://127.0.0.1:8000). Default data is `data/sampl
 | `GET /users/{id}` | Recent train history, live feedback, preferred genres, and whether the user is known. |
 | `GET /users/{id}/feedback` | Live like, hide, dislike, and click events for that user. |
 | `GET /users/{id}/recommendations` | Served recommendation lists for that user, newest first. |
+| `GET /users/{id}/watchlist` | Titles saved from catalog or dispatch, newest first. |
+| `POST /watchlist` | Save a catalog title to that user's watchlist. |
+| `DELETE /users/{id}/watchlist/{item_id}` | Remove a title from the watchlist. |
 | `POST /feedback` | Record a live event. Hide and dislike drop the title from later lists for that user. |
 | `GET /compare?left_user_id=&right_user_id=&k=` | Ranked lists for two users, plus shared history, shared titles, and genre overlap. |
 | `GET /similar?item_id=&k=` | Item-tower neighbors for a catalog title. |
@@ -75,7 +78,7 @@ Open [http://127.0.0.1:8000](http://127.0.0.1:8000). Default data is `data/sampl
 | `GET /ready` | Artifact and processed-data checks. Returns 503 when a file is missing. |
 | `POST /recommend/batch` | Score up to 16 users with the same ranking options as `/recommend`. |
 
-Each recommended item keeps the raw model score for debugging and adds `match_score` in `[0, 1]`, `match_percent`, a short `why` string, and a `factors` list. See [docs/explanations.md](docs/explanations.md). Live events are documented in [docs/feedback.md](docs/feedback.md). Served lists are documented in [docs/recommendation-history.md](docs/recommendation-history.md). Two-user comparison is documented in [docs/compare.md](docs/compare.md). List export is documented in [docs/export.md](docs/export.md). The metrics page is documented in [docs/metrics.md](docs/metrics.md). Serving operations are in [docs/serving.md](docs/serving.md). Every response carries `X-Request-ID`.
+Each recommended item keeps the raw model score for debugging and adds `match_score` in `[0, 1]`, `match_percent`, a short `why` string, and a `factors` list. See [docs/explanations.md](docs/explanations.md). Live events are documented in [docs/feedback.md](docs/feedback.md). Saved titles are documented in [docs/watchlist.md](docs/watchlist.md). Served lists are documented in [docs/recommendation-history.md](docs/recommendation-history.md). Two-user comparison is documented in [docs/compare.md](docs/compare.md). List export is documented in [docs/export.md](docs/export.md). The metrics page is documented in [docs/metrics.md](docs/metrics.md). Serving operations are in [docs/serving.md](docs/serving.md). Every response carries `X-Request-ID`.
 
 Docker:
 
@@ -103,7 +106,7 @@ Leave-one-out by time on the bundled sample, k=10, from `python -m twolane evalu
 
 ![twolane dispatch UI](docs/images/dispatch.png)
 
-The dispatch view keeps the two-lane layout: retrieval on lane 1, ranking on lane 2, and a popularity shoulder for comparison. A history rail shows recent train titles, and a live-feedback rail shows session likes and hides. Genre chips, a year window, retrieve width, and an MMR toggle filter or rerank every lane. A catalog panel searches the title table. Cards show match or rank percentages, a why-line, factor names, and Like / Hide buttons. Clicking a title opens a drawer of item-tower neighbors. Unknown users get a cold-start banner and a popularity fallback.
+The dispatch view keeps the two-lane layout: retrieval on lane 1, ranking on lane 2, and a popularity shoulder for comparison. A history rail shows recent train titles, and a live-feedback rail shows session likes and hides. A watchlist rail keeps titles saved from catalog or a lane. Genre chips, a year window, retrieve width, and an MMR toggle filter or rerank every lane. A catalog panel searches the title table. Cards show match or rank percentages, a why-line, factor names, and Like / Hide / Save buttons. Clicking a title opens a drawer of item-tower neighbors. Unknown users get a cold-start banner and a popularity fallback.
 
 ![similar-items drawer](docs/images/similar.png)
 
