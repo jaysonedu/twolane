@@ -212,13 +212,18 @@
       border: 1px solid var(--line);
       padding: 16px 18px 14px;
     }
-    .watchlist h2 {
+    .watchlist h2, .taste h2 {
       margin: 0 0 10px;
       font-size: 13px;
       letter-spacing: 0.18em;
       text-transform: uppercase;
       font-weight: 600;
       color: var(--paint);
+    }
+    .taste {
+      background: var(--asphalt-2);
+      border: 1px solid var(--line);
+      padding: 16px 18px 14px;
     }
     .card-actions { display: flex; gap: 6px; }
     .card-actions button {
@@ -324,7 +329,7 @@
     <div>
       <div class="mark">Jason Q. Qin · recommender</div>
       <h1>two<span>lane</span> <em>dispatch</em></h1>
-      <p class="lede">Lane 1 retrieves with the two-tower index. Lane 2 ranks those candidates. Click a title to open item-tower neighbors. Save a title to the watchlist from catalog or dispatch and open it later. <a href="/metrics/view">Offline metrics</a>.</p>
+      <p class="lede">Lane 1 retrieves with the two-tower index. Lane 2 ranks those candidates. Click a title to open item-tower neighbors. Save a title to the watchlist from catalog or dispatch and open it later. Edit genre and title preferences on the taste profile. <a href="/metrics/view">Offline metrics</a>.</p>
     </div>
     <form class="controls" id="controls">
       <label>User
@@ -394,6 +399,17 @@
       <p class="status" id="watchlist-status">Save a title from catalog or a lane, then open this list later.</p>
       <div class="track" id="watchlist"></div>
     </section>
+    <section class="taste" id="taste-panel">
+      <h2>Taste profile</h2>
+      <p class="status" id="taste-status">Genre and title preferences used by retrieval and ranking.</p>
+      <div class="chips" id="taste-genres" aria-label="Preferred genres"></div>
+      <div class="catalog-bar" style="margin-top:12px">
+        <input id="taste-item" type="number" min="1" placeholder="Preferred title id" />
+        <button class="ghost" type="button" id="taste-add-title">Add title</button>
+        <button type="button" id="taste-save">Save taste</button>
+      </div>
+      <div class="track" id="taste-titles"></div>
+    </section>
     <section class="catalog" id="catalog-panel">
       <h2>Catalog</h2>
       <div class="catalog-bar">
@@ -446,6 +462,11 @@
     const watchlistTrack = document.getElementById("watchlist");
     const watchlistStatus = document.getElementById("watchlist-status");
     let watchlistIds = new Set();
+    let tasteGenres = [];
+    let tasteItemIds = [];
+    const tasteGenreBar = document.getElementById("taste-genres");
+    const tasteTitles = document.getElementById("taste-titles");
+    const tasteStatus = document.getElementById("taste-status");
     const chips = document.getElementById("chips");
     const banner = document.getElementById("banner");
     const status = document.getElementById("status");
@@ -539,6 +560,18 @@
         ${genreChips(item.genres)}
         <div class="card-actions">
           <button type="button" data-watchlist="add" data-item-id="${item.item_id}">${saveLabel(item.item_id)}</button>
+          <button type="button" data-taste="add" data-item-id="${item.item_id}">Prefer</button>
+        </div>
+      </div>`;
+    }
+
+    function tasteTitleCard(item, index) {
+      return `<div class="card" data-item-id="${item.item_id}">
+        <div class="rank">preferred ${index + 1} · ${item.year}</div>
+        <h2>${escapeHtml(item.title)}</h2>
+        ${genreChips(item.genres)}
+        <div class="card-actions">
+          <button type="button" data-taste="remove" data-item-id="${item.item_id}">Drop</button>
         </div>
       </div>`;
     }
@@ -689,6 +722,46 @@
       return cold ? Number(cold) : Number(userSelect.value);
     }
 
+    function renderTasteGenres() {
+      tasteGenreBar.innerHTML = (catalogGenres || []).map(name => {
+        const active = tasteGenres.includes(name) ? " active" : "";
+        return `<button class="chip${active}" type="button" data-taste-genre="${escapeHtml(name)}">${escapeHtml(name)}</button>`;
+      }).join("");
+    }
+
+    async function loadTaste(userId) {
+      const res = await fetch(`/users/${userId}/taste`);
+      if (!res.ok) {
+        tasteStatus.textContent = "Taste profile could not be loaded.";
+        return;
+      }
+      const data = await res.json();
+      tasteGenres = [...(data.preferred_genres || [])];
+      tasteItemIds = [...(data.preferred_item_ids || [])];
+      renderTasteGenres();
+      const titles = data.preferred_titles || [];
+      tasteTitles.innerHTML = titles.length
+        ? titles.map((item, i) => tasteTitleCard(item, i)).join("")
+        : placeholder("No preferred titles", "Add a catalog title to steer later recommendations.");
+      const source = data.edited ? "edited" : "catalog defaults";
+      tasteStatus.textContent = `user ${data.user_id} · ${source} · genres ${tasteGenres.join(", ") || "none"}`;
+    }
+
+    async function saveTaste() {
+      const userId = currentUserId();
+      const res = await fetch(`/users/${userId}/taste`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ preferred_genres: tasteGenres, preferred_item_ids: tasteItemIds }),
+      });
+      if (!res.ok) {
+        tasteStatus.textContent = "Taste profile could not be saved.";
+        return;
+      }
+      await loadTaste(userId);
+      await run();
+    }
+
     async function loadWatchlist(userId) {
       const res = await fetch(`/users/${userId}/watchlist`);
       if (!res.ok) {
@@ -783,6 +856,7 @@
         : placeholder("No live events", "Like or hide a title to record session feedback.");
       await loadRecommendationHistory(data.user_id);
       await loadWatchlist(data.user_id);
+      await loadTaste(data.user_id);
       const emptyDetail = data.genre
         ? `No unseen ${data.genre} titles were available for this request.`
         : "The catalog returned no titles for this request.";
@@ -899,11 +973,39 @@
         sendWatchlist(watchNode.getAttribute("data-item-id"), watchNode.getAttribute("data-watchlist"));
         return;
       }
+      const tasteGenreNode = event.target.closest("[data-taste-genre]");
+      if (tasteGenreNode) {
+        event.preventDefault();
+        event.stopPropagation();
+        const name = tasteGenreNode.getAttribute("data-taste-genre") || "";
+        if (tasteGenres.includes(name)) tasteGenres = tasteGenres.filter(genre => genre !== name);
+        else tasteGenres = [...tasteGenres, name];
+        renderTasteGenres();
+        return;
+      }
+      const tasteNode = event.target.closest("[data-taste]");
+      if (tasteNode) {
+        event.preventDefault();
+        event.stopPropagation();
+        const itemId = Number(tasteNode.getAttribute("data-item-id"));
+        const action = tasteNode.getAttribute("data-taste");
+        if (action === "remove") tasteItemIds = tasteItemIds.filter(id => id !== itemId);
+        else if (!tasteItemIds.includes(itemId) && tasteItemIds.length < 8) tasteItemIds = [...tasteItemIds, itemId];
+        saveTaste();
+        return;
+      }
       const cardNode = event.target.closest("[data-item-id]");
       if (!cardNode) return;
       showSimilar(cardNode.getAttribute("data-item-id"));
     });
     document.getElementById("compare-run").addEventListener("click", compareUsers);
+    document.getElementById("taste-save").addEventListener("click", saveTaste);
+    document.getElementById("taste-add-title").addEventListener("click", () => {
+      const itemId = Number(document.getElementById("taste-item").value);
+      if (!itemId) return;
+      if (!tasteItemIds.includes(itemId) && tasteItemIds.length < 8) tasteItemIds = [...tasteItemIds, itemId];
+      saveTaste();
+    });
     document.getElementById("catalog-search").addEventListener("click", loadCatalog);
     document.getElementById("catalog-query").addEventListener("input", scheduleCatalogSearch);
     document.getElementById("catalog-query").addEventListener("search", loadCatalog);
