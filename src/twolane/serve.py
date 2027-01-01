@@ -777,3 +777,17 @@ def diversity_sweep(
 @app.get("/metrics/beyond-accuracy")
 def beyond_accuracy_metrics(k: int = Query(10, ge=1, le=40)) -> JSONResponse:
     return call_service(lambda service: service.beyond_accuracy(k))
+
+
+class GroupIn(BaseModel):
+    user_ids: list[int] = Field(..., min_length=2, max_length=8)
+    k: int = Field(10, ge=1, le=40)
+    aggregation: str = "average"
+    genre: str | None = None
+
+
+@app.post("/recommend/group")
+def group_recommend(payload: GroupIn) -> JSONResponse:
+    return call_service(
+        lambda service: service.group_recommend(payload.user_ids, payload.k, payload.aggregation, payload.genre)
+    )
