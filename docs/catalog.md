@@ -22,6 +22,9 @@ Failed loads raise `ValueError` before any split is written.
 
 | endpoint | purpose |
 | --- | --- |
-| `GET /catalog?q=&genre=&year_min=&year_max=&limit=&offset=` | Page through the catalog. `q` keeps titles that contain the query, with prefix matches first. Empty filters return the full catalog. |
+| `GET /catalog?q=&genre=&year_min=&year_max=&limit=&offset=` | Page through the catalog. `q` keeps titles that contain the query, with prefix matches first. Empty filters return the full catalog. `genre` browses titles tagged with that genre. |
+| `GET /catalog/genres` | Genre names and title counts for catalog browse. |
 | `GET /catalog/stats` | Counts, genre histogram, year range, and sparsity for the loaded split. |
 | `GET /items/{item_id}` | Title, genres, year, train popularity, and mean rating. Unknown ids return 404. |
+
+The dispatch catalog panel lists those genre counts. Choosing a genre browses that slice of the catalog and leaves the recommendation-lane genre chips unchanged. Catalog search for `lantern` still returns Lantern District and Paper Lanterns when no catalog genre is selected.

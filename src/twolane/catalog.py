@@ -37,6 +37,21 @@ def catalog_stats(
     }
 
 
+def genre_browse(items: pd.DataFrame) -> dict[str, Any]:
+    frame = items.copy()
+    if "item_id" not in frame.columns:
+        frame = frame.reset_index()
+    counts: dict[str, int] = {}
+    for value in frame["genres"].tolist():
+        for genre in split_genres(value):
+            counts[genre] = counts.get(genre, 0) + 1
+    genres = [
+        {"genre": name, "n_titles": counts[name]}
+        for name in sorted(counts)
+    ]
+    return {"n_genres": len(genres), "genres": genres}
+
+
 def search_catalog(
     items: pd.DataFrame,
     *,
