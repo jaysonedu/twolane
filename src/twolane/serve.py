@@ -23,7 +23,7 @@ _service: RecommenderService | None = None
 class FeedbackIn(BaseModel):
     user_id: int
     item_id: int
-    event: str = Field(..., description="like, dislike, hide, or click")
+    event: str = Field(..., description="like, dislike, hide, click, or restore")
 
 
 class WatchlistIn(BaseModel):
@@ -349,6 +349,30 @@ def user_feedback(user_id: int) -> dict:
     except FileNotFoundError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     return {"user_id": user_id, "feedback": service.user_feedback(user_id)}
+
+
+@app.get("/users/{user_id}/hidden")
+def user_hidden(user_id: int) -> dict:
+    try:
+        service = get_service()
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    return service.user_hidden(user_id)
+
+
+@app.post("/users/{user_id}/hidden/{item_id}/restore")
+def restore_hidden(user_id: int, item_id: int) -> JSONResponse:
+    try:
+        service = get_service()
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    try:
+        result = service.restore_hidden(user_id, item_id)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return JSONResponse(result)
 
 
 @app.get("/users/{user_id}/cold-start")

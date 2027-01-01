@@ -5,7 +5,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-ALLOWED_EVENTS = ("like", "dislike", "hide", "click")
+ALLOWED_EVENTS = ("like", "dislike", "hide", "click", "restore")
 BLOCKING_EVENTS = {"dislike", "hide"}
 
 
@@ -69,3 +69,13 @@ class FeedbackStore:
                 continue
             latest[int(event["item_id"])] = str(event["event"])
         return {item_id for item_id, name in latest.items() if name == "like"}
+
+    def hidden_events(self, user_id: int) -> list[dict[str, Any]]:
+        latest: dict[int, dict[str, Any]] = {}
+        for event in self._events:
+            if int(event["user_id"]) != int(user_id):
+                continue
+            latest[int(event["item_id"])] = event
+        hidden = [event for event in latest.values() if str(event.get("event")) == "hide"]
+        hidden.sort(key=lambda event: (int(event["timestamp"]), int(event["item_id"])), reverse=True)
+        return hidden
