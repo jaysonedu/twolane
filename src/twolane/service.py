@@ -2,11 +2,13 @@ from __future__ import annotations
 
 import time
 from collections import deque
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 
+from twolane.beyond_accuracy import evaluate_beyond_accuracy
 from twolane.catalog import catalog_stats, genre_browse, item_record, search_catalog, year_browse
 from twolane.cold_start import ColdStartStore
 from twolane.config import SETTINGS
@@ -109,6 +111,7 @@ class RecommenderService:
         self._user_vectors: dict[int, np.ndarray] = {}
         self.cache_hits = 0
         self.cache_misses = 0
+        self._beyond_accuracy: dict[int, dict[str, Any]] = {}
         for saved_id in self.taste.all_user_ids():
             self._sync_user_taste(saved_id)
 
@@ -1276,6 +1279,15 @@ class RecommenderService:
                 }
             )
         return {"user_id": int(user_id), "k": k, "similarity": mode, "pool_size": len(pool), "points": points}
+
+    def beyond_accuracy(self, k: int = SETTINGS.default_k) -> dict[str, Any]:
+        k = max(1, min(int(k), 40))
+        if k not in self._beyond_accuracy:
+            store = replace(self.store, user_genre_matrix=self._base_user_genre_matrix)
+            self._beyond_accuracy[k] = evaluate_beyond_accuracy(
+                self.tables, self.model, store, self.index, self.ranker, k=k
+            )
+        return self._beyond_accuracy[k]
 
     def compare_titles(self, left_item_id: int, right_item_id: int) -> dict[str, Any]:
         left = self.item_detail(int(left_item_id))

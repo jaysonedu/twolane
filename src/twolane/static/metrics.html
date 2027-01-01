@@ -35,6 +35,10 @@
     .cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-top: 22px; }
     .card { background: var(--asphalt-2); border: 1px solid var(--line); padding: 16px; }
     .card strong { display: block; font-size: 28px; margin-top: 6px; color: var(--ranking); }
+    section { margin-top: 36px; }
+    h2 { font-weight: 600; margin: 0; }
+    .wrap { overflow-x: auto; }
+    select { font: inherit; background: var(--asphalt-2); color: var(--paper); border: 1px solid var(--line); padding: 6px 10px; }
     @media (max-width: 800px) {
       header, main { padding-left: 18px; padding-right: 18px; }
       .cards { grid-template-columns: 1fr; }
@@ -62,6 +66,16 @@
       <div class="card">Catalog<strong id="catalog-size">—</strong></div>
     </div>
     <p id="cache-line"></p>
+    <section id="beyond-accuracy">
+      <h2>Coverage, diversity, and popularity bias</h2>
+      <label>List length <select id="beyond-k"><option>5</option><option selected>10</option><option>20</option></select></label>
+      <p id="beyond-status">Computing beyond-accuracy metrics.</p>
+      <div class="wrap"><table><thead id="beyond-head"></thead><tbody id="beyond-rows"></tbody></table></div>
+      <p>Coverage is the share of the catalog shown to anyone. Tail coverage counts only titles outside the most popular 20%. Gini measures how unevenly exposure is spread (0 is even). Diversity is the mean genre distance within a list. Avg popularity is mean train interactions. Head share is the fraction of slots given to the most popular 20%. Popularity lift compares recommendations with each user's own history.</p>
+      <h2>Diversity tradeoff</h2>
+      <p>The ranked lists reranked with genre-based diversity at increasing strength.</p>
+      <div class="wrap"><table><thead id="sweep-head"></thead><tbody id="sweep-rows"></tbody></table></div>
+    </section>
   </main>
   <script>
     function fixed(value) {
@@ -89,6 +103,40 @@
       document.getElementById("cache-line").textContent =
         `User-vector cache · hits ${cache.hits ?? 0} · misses ${cache.misses ?? 0} · size ${cache.size ?? 0}`;
     }
+    const beyondColumns = [
+      ["recall", "Recall"], ["ndcg", "NDCG"], ["coverage", "Coverage"], ["tail_coverage", "Tail coverage"],
+      ["gini", "Gini"], ["diversity", "Diversity"], ["avg_popularity", "Avg popularity"],
+      ["head_share", "Head share"], ["popularity_lift", "Popularity lift"],
+    ];
+    function beyondCell(key, value) {
+      if (key === "avg_popularity") return Number(value).toFixed(1);
+      if (key === "popularity_lift") return `${value >= 0 ? "+" : ""}${(value * 100).toFixed(1)}%`;
+      return fixed(value);
+    }
+    function fillBeyond(prefix, label, rows, name) {
+      document.getElementById(`${prefix}-head`).innerHTML = `<tr><th>${label}</th>${beyondColumns.map(([, title]) => `<th>${title}</th>`).join("")}</tr>`;
+      document.getElementById(`${prefix}-rows`).innerHTML = rows.map(row => `<tr><td>${name(row)}</td>${beyondColumns.map(([key]) => `<td>${beyondCell(key, row[key])}</td>`).join("")}</tr>`).join("");
+    }
+    let beyondRequest = 0;
+    async function loadBeyondAccuracy() {
+      const k = document.getElementById("beyond-k").value;
+      const line = document.getElementById("beyond-status");
+      const request = ++beyondRequest;
+      line.textContent = "Computing beyond-accuracy metrics.";
+      try {
+        const res = await fetch(`/metrics/beyond-accuracy?k=${k}`);
+        if (!res.ok) throw new Error(res.status);
+        const data = await res.json();
+        if (request !== beyondRequest) return;
+        line.textContent = `Top ${data.k} for ${data.n_users} held-out users. The ${data.n_head_items} most popular titles hold ${(data.train_head_share * 100).toFixed(1)}% of train interactions.`;
+        fillBeyond("beyond", "Model", data.models, row => row.model);
+        fillBeyond("sweep", "Strength", data.diversity_sweep, row => `${Math.round(row.strength * 100)}%`);
+      } catch (error) {
+        if (request === beyondRequest) line.textContent = "Could not compute beyond-accuracy metrics.";
+      }
+    }
+    document.getElementById("beyond-k").addEventListener("change", loadBeyondAccuracy);
+    loadBeyondAccuracy();
     loadMetricsPage();
   </script>
 </body>
