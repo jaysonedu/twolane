@@ -226,6 +226,22 @@ def explain(user_id: int = Query(...), item_id: int = Query(...)) -> JSONRespons
     return JSONResponse(payload)
 
 
+@app.get("/compare/titles")
+def compare_titles(
+    left_item_id: int = Query(...),
+    right_item_id: int = Query(...),
+) -> JSONResponse:
+    try:
+        service = get_service()
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    try:
+        payload = service.compare_titles(left_item_id, right_item_id)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return JSONResponse(payload)
+
+
 @app.get("/compare")
 def compare(
     left_user_id: int = Query(...),

@@ -225,7 +225,7 @@
       border: 1px solid var(--line);
       padding: 16px 18px 14px;
     }
-    .history .card, .drawer .card, .catalog .card, .watchlist .card, .recent .card, .saved-searches .card { min-height: 118px; flex-basis: 188px; cursor: pointer; }
+    .history .card, .drawer .card, .catalog .card, .watchlist .card, .recent .card, .saved-searches .card, #title-compare-panel .card { min-height: 118px; flex-basis: 188px; cursor: pointer; }
     .watchlist {
       background: var(--asphalt-2);
       border: 1px solid var(--line);
@@ -422,6 +422,26 @@
         </div>
       </div>
       <p class="status" id="compare-shared"></p>
+    </section>
+    <section class="catalog" id="title-compare-panel">
+      <h2>Compare two titles</h2>
+      <div class="catalog-bar">
+        <label>Left title id <input id="title-compare-left" type="number" min="1" placeholder="e.g. 4" /></label>
+        <label>Right title id <input id="title-compare-right" type="number" min="1" placeholder="e.g. 1" /></label>
+        <button class="ghost" type="button" id="title-compare-run">Compare titles</button>
+      </div>
+      <p class="status" id="title-compare-status">Choose two catalog titles to compare fields and shared genres. Compare on a catalog card fills the next side.</p>
+      <div class="compare">
+        <div>
+          <h2>Left title</h2>
+          <div class="track" id="title-compare-left-list"></div>
+        </div>
+        <div>
+          <h2>Right title</h2>
+          <div class="track" id="title-compare-right-list"></div>
+        </div>
+      </div>
+      <p class="status" id="title-compare-shared"></p>
     </section>
     <section class="history" id="history-panel">
       <h2>Recent train history</h2>
@@ -681,6 +701,21 @@
           <button type="button" data-cold-seed="${item.item_id}">Seed</button>
           <button type="button" data-note="${item.item_id}">Note</button>
           <button type="button" data-browse-genre="${escapeHtml(String(item.genres).split("|")[0] || "")}">Browse genre</button>
+          <button type="button" data-title-compare="${item.item_id}">Compare</button>
+        </div>
+      </div>`;
+    }
+
+    function titleCompareCard(item, side) {
+      return `<div class="card" data-item-id="${item.item_id}">
+        <div class="rank">${escapeHtml(side)} · ${item.year}</div>
+        <h2>${escapeHtml(item.title)}</h2>
+        ${genreChips(item.genres)}
+        <p class="meta">Popularity ${formatScore(item.popularity)}</p>
+        <p class="meta">Mean rating ${formatScore(item.mean_rating)}</p>
+        <p class="meta">Train interactions ${escapeHtml(item.n_train_interactions ?? "—")}</p>
+        <div class="card-actions">
+          <button type="button" data-open-title="${item.item_id}">Open</button>
         </div>
       </div>`;
     }
@@ -853,6 +888,46 @@
       fillUserSelect(document.getElementById("compare-left"), data.user_ids);
       fillUserSelect(document.getElementById("compare-right"), data.user_ids);
       if (data.user_ids.length > 1) document.getElementById("compare-right").value = String(data.user_ids[1]);
+    }
+
+    let titleCompareSide = "left";
+
+    async function compareTitles() {
+      const leftId = document.getElementById("title-compare-left").value;
+      const rightId = document.getElementById("title-compare-right").value;
+      const status = document.getElementById("title-compare-status");
+      const shared = document.getElementById("title-compare-shared");
+      if (!leftId || !rightId) {
+        status.textContent = "Enter two catalog title ids to compare.";
+        return;
+      }
+      const res = await fetch(`/compare/titles?left_item_id=${leftId}&right_item_id=${rightId}`);
+      if (!res.ok) {
+        status.textContent = "Title compare request failed. Check both ids.";
+        shared.textContent = "";
+        return;
+      }
+      const data = await res.json();
+      const overlap = Math.round(Number(data.genre_overlap || 0) * 100);
+      status.textContent = `${data.left.title} vs ${data.right.title} · genre overlap ${overlap}% · shared genres ${ (data.shared_genres || []).join(", ") || "none" }`;
+      document.getElementById("title-compare-left-list").innerHTML = titleCompareCard(data.left, "left");
+      document.getElementById("title-compare-right-list").innerHTML = titleCompareCard(data.right, "right");
+      const yearBit = data.same_year ? "same year" : `${data.left.year} vs ${data.right.year}`;
+      shared.textContent = `Shared genres: ${(data.shared_genres || []).join(", ") || "none"}. Left only: ${(data.left_only_genres || []).join(", ") || "none"}. Right only: ${(data.right_only_genres || []).join(", ") || "none"}. Years: ${yearBit}.`;
+    }
+
+    function fillTitleCompare(itemId) {
+      const left = document.getElementById("title-compare-left");
+      const right = document.getElementById("title-compare-right");
+      if (titleCompareSide === "left" || !left.value) {
+        left.value = String(itemId);
+        titleCompareSide = "right";
+        document.getElementById("title-compare-status").textContent = `Left title set to ${itemId}. Choose a second title to compare.`;
+        return;
+      }
+      right.value = String(itemId);
+      titleCompareSide = "left";
+      compareTitles();
     }
 
     async function compareUsers() {
@@ -1576,6 +1651,13 @@
         sendWatchlist(watchNode.getAttribute("data-item-id"), watchNode.getAttribute("data-watchlist"));
         return;
       }
+      const titleCompareNode = event.target.closest("[data-title-compare]");
+      if (titleCompareNode) {
+        event.preventDefault();
+        event.stopPropagation();
+        fillTitleCompare(titleCompareNode.getAttribute("data-title-compare"));
+        return;
+      }
       const catalogGenreNode = event.target.closest("[data-catalog-genre]");
       if (catalogGenreNode) {
         event.preventDefault();
@@ -1669,6 +1751,7 @@
       showTitleDetail(cardNode.getAttribute("data-item-id"));
     });
     document.getElementById("compare-run").addEventListener("click", compareUsers);
+    document.getElementById("title-compare-run").addEventListener("click", compareTitles);
     document.getElementById("cold-start-run").addEventListener("click", saveAndSeed);
     document.getElementById("taste-save").addEventListener("click", saveTaste);
     document.getElementById("note-save").addEventListener("click", saveNote);

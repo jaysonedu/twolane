@@ -1055,6 +1055,23 @@ class RecommenderService:
         self.recommendation_history.record(result)
         return result
 
+    def compare_titles(self, left_item_id: int, right_item_id: int) -> dict[str, Any]:
+        left = self.item_detail(int(left_item_id))
+        right = self.item_detail(int(right_item_id))
+        left_genres = split_genres(left["genres"])
+        right_genres = split_genres(right["genres"])
+        shared = sorted(set(left_genres) & set(right_genres))
+        return {
+            "left": left,
+            "right": right,
+            "shared_genres": shared,
+            "left_only_genres": sorted(set(left_genres) - set(right_genres)),
+            "right_only_genres": sorted(set(right_genres) - set(left_genres)),
+            "genre_overlap": genre_jaccard(left["genres"], right["genres"]),
+            "same_year": int(left["year"]) == int(right["year"]),
+            "same_title": int(left_item_id) == int(right_item_id),
+        }
+
     def compare_users(self, left_user_id: int, right_user_id: int, k: int = SETTINGS.default_k) -> dict[str, Any]:
         k = max(1, min(int(k), 40))
         left = self.recommend(user_id=int(left_user_id), k=k)
