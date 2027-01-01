@@ -41,6 +41,7 @@ from twolane.searches import SavedSearchStore
 from twolane.rec_history import RecommendationHistory
 from twolane.taste import TasteStore
 from twolane.watchlist import WatchlistStore
+from twolane.whatif import MAX_EDITS, compare_lists, shift_genres, shift_query
 from twolane.paths import ARTIFACTS_DIR, PROCESSED_DIR
 from twolane.popularity import PopularityBaseline
 from twolane.prepare import load_processed
@@ -1213,11 +1214,12 @@ class RecommenderService:
         self,
         user_id: int,
         candidates: list[tuple[int, float]],
+        store=None,
     ) -> list[tuple[int, float]]:
         if self.ranker is None:
             return [(int(i), float(s)) for i, s in candidates]
         ranked = rank_candidates(
-            self.ranker, user_id, candidates, self.store, self.popularity, k=len(candidates)
+            self.ranker, user_id, candidates, store or self.store, self.popularity, k=len(candidates)
         )
         return [(item.item_id, item.score) for item in ranked]
 
@@ -1351,6 +1353,108 @@ class RecommenderService:
             "min_satisfaction": min(row["satisfaction"] for row in summary),
             "items": items,
             "message": "" if items else "No titles are unseen by every member for this request.",
+        }
+
+    def what_if_options(self, user_id: int) -> dict[str, Any]:
+        if user_id not in self.store.user_index:
+            raise KeyError(f"unknown user_id {user_id}")
+        history = self.user_history(user_id, limit=len(self.tables["train"]))
+        excluded = self._excluded_items(user_id)
+        available = [self._item_payload(i) for i in self.store.item_ids if i not in excluded]
+        return {
+            "user_id": user_id,
+            "max_edits": MAX_EDITS,
+            "history": history,
+            "available": sorted(available, key=lambda item: item["title"]),
+        }
+
+    def what_if(
+        self,
+        user_id: int,
+        add_item_ids: list[int] | None = None,
+        remove_item_ids: list[int] | None = None,
+        k: int = SETTINGS.default_k,
+        influence: float = 0.5,
+    ) -> dict[str, Any]:
+        user_id = int(user_id)
+        if user_id not in self.store.user_index:
+            raise KeyError(f"unknown user_id {user_id}")
+        k = max(1, min(int(k), 40))
+        influence = min(1.0, max(0.0, float(influence)))
+        added = list(dict.fromkeys(int(i) for i in add_item_ids or []))
+        removed = list(dict.fromkeys(int(i) for i in remove_item_ids or []))
+        if len(added) + len(removed) > MAX_EDITS:
+            raise ValueError(f"a simulation accepts at most {MAX_EDITS} edits")
+        history = set(self.seen.get(user_id, set()))
+        for item_id in added + removed:
+            if item_id not in self.index.id_to_row:
+                raise KeyError(f"unknown item_id {item_id}")
+        for item_id in added:
+            if item_id in history:
+                raise ValueError(f"item_id {item_id} is already in history")
+        for item_id in removed:
+            if item_id not in history:
+                raise ValueError(f"item_id {item_id} is not in history")
+
+        query = self.user_vector(user_id)
+        width = max(k, min(SETTINGS.retrieve_k, len(self.store.item_ids)))
+        excluded = self._excluded_items(user_id)
+        before = self._score_known_user(user_id, self.index.search(query, k=width, exclude=excluded))
+
+        def genres(ids):
+            return [self.store.item_genre_matrix[self.store.item_index[i]] for i in ids]
+
+        row = self.store.user_index[user_id]
+        base_genres = self.store.user_genre_matrix[row]
+        new_genres = shift_genres(base_genres, genres(added), genres(removed), influence)
+        matrix = np.array(self.store.user_genre_matrix, copy=True)
+        matrix[row] = new_genres
+        store = replace(self.store, user_genre_matrix=matrix)
+        new_query = shift_query(
+            query, encode_user(self.model, self.store, user_id), encode_user(self.model, store, user_id)
+        )
+        new_excluded = (excluded - set(removed)) | set(added)
+        new_excluded |= self.feedback.blocked_items(user_id) | set(self._preferred_item_ids(user_id))
+        after = self._score_known_user(
+            user_id, self.index.search(new_query, k=width, exclude=new_excluded), store
+        )
+
+        before_ids = [i for i, _ in before[:k]]
+        after_ids = [i for i, _ in after[:k]]
+        diff = compare_lists(before_ids, after_ids)
+        old_rank = {i: pos for pos, (i, _) in enumerate(before, start=1)}
+        shifts = [
+            {"genre": name, "before": float(a), "after": float(b)}
+            for name, a, b in zip(self.store.genres, base_genres, new_genres, strict=True)
+            if abs(float(a) - float(b)) > 1e-6
+        ]
+        return {
+            "user_id": user_id,
+            "k": k,
+            "influence": influence,
+            "added": [self._item_payload(i) for i in added],
+            "removed": [self._item_payload(i) for i in removed],
+            "n_history_before": len(history),
+            "n_history_after": len(history) + len(added) - len(removed),
+            "query_shift": 0.0 if new_query is query else float(max(0.0, 1.0 - np.dot(query, new_query))),
+            "genre_shifts": shifts,
+            "overlap": diff["overlap"],
+            "before": [self._item_payload(i, {"score": s, "rank": r}) for r, (i, s) in enumerate(before[:k], 1)],
+            "after": [
+                self._item_payload(
+                    i,
+                    {
+                        "score": s,
+                        "rank": r,
+                        "previous_rank": old_rank.get(i),
+                        "move": diff["moves"].get(i),
+                        "entered": i in diff["entered"],
+                    },
+                )
+                for r, (i, s) in enumerate(after[:k], 1)
+            ],
+            "entered": [self._item_payload(i) for i in diff["entered"]],
+            "dropped": [self._item_payload(i) for i in diff["dropped"]],
         }
 
     def compare_titles(self, left_item_id: int, right_item_id: int) -> dict[str, Any]:
