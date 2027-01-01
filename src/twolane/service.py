@@ -23,6 +23,7 @@ from twolane.features import split_genres
 from twolane.feedback import FeedbackStore
 from twolane.notes import TitleNoteStore
 from twolane.recent import RecentlyViewedStore
+from twolane.searches import SavedSearchStore
 from twolane.rec_history import RecommendationHistory
 from twolane.taste import TasteStore
 from twolane.watchlist import WatchlistStore
@@ -66,6 +67,7 @@ class RecommenderService:
         cold_start_path: Path | None = None,
         notes_path: Path | None = None,
         recent_path: Path | None = None,
+        searches_path: Path | None = None,
     ) -> None:
         self.artifacts_dir = artifacts_dir or ARTIFACTS_DIR
         self.feedback = FeedbackStore(feedback_path or (self.artifacts_dir / "feedback.jsonl"))
@@ -77,6 +79,7 @@ class RecommenderService:
         self.cold_start = ColdStartStore(cold_start_path or (self.artifacts_dir / "cold_start.json"))
         self.notes = TitleNoteStore(notes_path or (self.artifacts_dir / "notes.json"))
         self.recent = RecentlyViewedStore(recent_path or (self.artifacts_dir / "recent.json"))
+        self.saved_searches = SavedSearchStore(searches_path or (self.artifacts_dir / "saved_searches.json"))
         self.tables = load_processed()
         self.items = self.tables["items"].set_index("item_id")
         self.users = self.tables["users"].set_index("user_id")
@@ -239,6 +242,55 @@ class RecommenderService:
         payload["ok"] = True
         payload["event"] = recorded
         payload["item"] = self.item_detail(int(item_id))
+        return payload
+
+    def user_saved_searches(self, user_id: int) -> dict[str, Any]:
+        items = self.saved_searches.for_user(int(user_id))
+        return {"user_id": int(user_id), "items": items, "n": len(items)}
+
+    def save_search(
+        self,
+        user_id: int,
+        *,
+        query: str | None = None,
+        genre: str | None = None,
+        sort: str | None = None,
+    ) -> dict[str, Any]:
+        genre_name = self.normalize_genre(genre) if genre else None
+        recorded = self.saved_searches.save(
+            int(user_id),
+            query=query,
+            genre=genre_name,
+            sort=sort,
+        )
+        payload = self.user_saved_searches(int(user_id))
+        payload["ok"] = True
+        payload["search"] = recorded
+        return payload
+
+    def run_saved_search(self, user_id: int, search_id: int, *, limit: int = 8) -> dict[str, Any]:
+        saved = self.saved_searches.get(int(user_id), int(search_id))
+        if saved is None:
+            raise KeyError(f"unknown saved search {search_id}")
+        page = self.catalog_page(
+            query=saved["query"] or None,
+            genre=saved["genre"] or None,
+            sort=saved["sort"] or None,
+            limit=limit,
+        )
+        return {
+            "user_id": int(user_id),
+            "search": saved,
+            "page": page,
+        }
+
+    def delete_saved_search(self, user_id: int, search_id: int) -> dict[str, Any]:
+        removed = self.saved_searches.delete(int(user_id), int(search_id))
+        if not removed:
+            raise KeyError(f"unknown saved search {search_id}")
+        payload = self.user_saved_searches(int(user_id))
+        payload["ok"] = True
+        payload["removed"] = True
         return payload
 
     def normalize_genre(self, genre: str | None) -> str | None:
