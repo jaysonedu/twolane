@@ -7,7 +7,7 @@ The page at `/` is a single static file served by FastAPI. The header links to `
 1. Controls choose a known user, an optional unknown id, `k`, an optional year window, retrieve width, and an MMR diversify toggle. Export JSON and Export CSV download the current ranked list.
 2. Genre chips call `/recommend` again with `genre`. The **All genres** chip omits the filter.
 3. The history rail lists recent train titles. A live-feedback rail lists like, hide, dislike, click, and restore events from this process. A recommendation-history rail lists the lists this process has already served for the current user.
-4. The compare panel ranks two chosen users and reports shared train titles, shared ranked titles, and genre overlap.
+4. The compare panel ranks two chosen users and reports shared train titles, shared ranked titles, and genre overlap. A title-compare panel shows two catalog titles side by side, including catalog fields and shared genres. Compare on a catalog card fills the next side.
 5. The watchlist panel lists titles saved from catalog or a lane. Save on a catalog or dispatch card posts `/watchlist`. The list can be opened again after a later Run lanes. Similar on a saved card opens item-tower neighbors from `/users/{id}/watchlist/{item_id}/similar`. Remove drops a saved title.
 6. The recently viewed panel lists titles the current user opened. Opening a title posts `/users/{id}/recent/{item_id}`. Reopen on a card opens that title again.
 7. The hidden-titles panel lists titles whose latest event is hide. Restore posts `/users/{id}/hidden/{item_id}/restore` and reruns the lanes so the title can return.
