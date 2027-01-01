@@ -8,7 +8,7 @@ The page at `/` is a single static file served by FastAPI. The header links to `
 2. Genre chips call `/recommend` again with `genre`. The **All genres** chip omits the filter.
 3. The history rail lists recent train titles. A live-feedback rail lists like, hide, dislike, and click events from this process. A recommendation-history rail lists the lists this process has already served for the current user.
 4. The compare panel ranks two chosen users and reports shared train titles, shared ranked titles, and genre overlap.
-5. The watchlist panel lists titles saved from catalog or a lane. Save on a catalog or dispatch card posts `/watchlist`. The list can be opened again after a later Run lanes. Remove drops a saved title.
+5. The watchlist panel lists titles saved from catalog or a lane. Save on a catalog or dispatch card posts `/watchlist`. The list can be opened again after a later Run lanes. Similar on a saved card opens item-tower neighbors from `/users/{id}/watchlist/{item_id}/similar`. Remove drops a saved title.
 6. The title-notes panel lists short notes. Note on a catalog or dispatch card fills the editor. Save note writes `/users/{id}/notes/{item_id}`. Clear drops a saved note.
 7. The taste profile shows preferred genres and titles. Genre chips toggle, Prefer on a catalog card adds a title, and Save taste writes `/users/{id}/taste`. Later `/recommend` calls use the edited profile.
 8. The Cold start panel lists titles a new user picked. Seed on a catalog card adds a pick. Seed recommendations posts `/users/{id}/cold-start` and reruns the lanes.

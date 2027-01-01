@@ -494,6 +494,17 @@ class RecommenderService:
         payload["saved"] = False
         return payload
 
+    def watchlist_similar(self, user_id: int, item_id: int, k: int = 8) -> dict[str, Any]:
+        if int(item_id) not in self.items.index:
+            raise KeyError(f"unknown item_id {item_id}")
+        if not self.watchlist.contains(int(user_id), int(item_id)):
+            raise KeyError(f"item_id {item_id} is not on the watchlist")
+        payload = self.similar(int(item_id), k=k)
+        payload["user_id"] = int(user_id)
+        payload["saved"] = True
+        payload["source"] = "watchlist"
+        return payload
+
     def record_feedback(self, user_id: int, item_id: int, event: str) -> dict[str, Any]:
         if int(item_id) not in self.items.index:
             raise KeyError(f"unknown item_id {item_id}")
