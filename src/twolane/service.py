@@ -7,7 +7,7 @@ from typing import Any
 
 import numpy as np
 
-from twolane.catalog import catalog_stats, item_record, search_catalog
+from twolane.catalog import catalog_stats, genre_browse, item_record, search_catalog
 from twolane.cold_start import ColdStartStore
 from twolane.config import SETTINGS
 from twolane.diversity import genre_jaccard, intra_list_diversity, mmr_rerank
@@ -186,6 +186,9 @@ class RecommenderService:
 
     def catalog_overview(self) -> dict[str, Any]:
         return catalog_stats(self.tables["users"], self.tables["items"], self.tables["train"])
+
+    def catalog_genres_browse(self) -> dict[str, Any]:
+        return genre_browse(self.tables["items"])
 
     def item_detail(self, item_id: int) -> dict[str, Any]:
         return item_record(

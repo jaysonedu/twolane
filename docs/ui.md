@@ -13,7 +13,7 @@ The page at `/` is a single static file served by FastAPI. The header links to `
 7. The title-notes panel lists short notes. Note on a catalog or dispatch card fills the editor. Save note writes `/users/{id}/notes/{item_id}`. Clear drops a saved note.
 8. The taste profile shows preferred genres and titles. Genre chips toggle, Prefer on a catalog card adds a title, and Save taste writes `/users/{id}/taste`. Later `/recommend` calls use the edited profile.
 9. The Cold start panel lists titles a new user picked. Seed on a catalog card adds a pick. Seed recommendations posts `/users/{id}/cold-start` and reruns the lanes.
-10. The catalog panel searches titles and reports catalog stats. Typing, Enter, or Search catalog refreshes the cards. A slower earlier catalog response is ignored, and every card title contains the current query. Genre chips also filter this panel. Catalog cards also offer Save for the watchlist, Prefer for the taste profile, Seed for cold start, and Note.
+10. The catalog panel searches titles and reports catalog stats. Typing, Enter, or Search catalog refreshes the cards. A slower earlier catalog response is ignored, and every card title contains the current query. Catalog genre chips browse titles by genre from `/catalog/genres` without rerunning the lanes. The top genre chips still filter recommendations, and they also filter the catalog when no catalog genre is selected. Catalog cards also offer Save for the watchlist, Prefer for the taste profile, Seed for cold start, Note, and Browse genre.
 11. Lane 1 shows the top `k` retrieval candidates with cosine mapped to a match percentage. The status line still reports how many candidates the tower retrieved.
 12. Lane 2 shows the ranker's ordered list and rank probability. Cards show why-text, factor names, and Like / Hide / Save / Note / Why buttons.
 13. The shoulder lists the popularity baseline for the same user and filter.
@@ -25,4 +25,4 @@ Unknown users skip personal history. With no picks, the history rail explains th
 
 ## Query helpers
 
-The UI reads optional query parameters so a reviewer can open a prepared view: `user_id`, `cold`, `k`, `genre`, `year_min`, `year_max`, `retrieve_k`, `diversify`, `q`, `similar`, and `reason`.
+The UI reads optional query parameters so a reviewer can open a prepared view: `user_id`, `cold`, `k`, `genre`, `year_min`, `year_max`, `retrieve_k`, `diversify`, `q`, `catalog_genre`, `similar`, and `reason`.
