@@ -26,6 +26,11 @@ class FeedbackIn(BaseModel):
     event: str = Field(..., description="like, dislike, hide, or click")
 
 
+class WatchlistIn(BaseModel):
+    user_id: int
+    item_id: int
+
+
 class BatchRecommendIn(BaseModel):
     user_ids: list[int] = Field(..., min_length=1, max_length=16)
     k: int = Field(10, ge=1, le=40)
@@ -318,6 +323,41 @@ def user_feedback(user_id: int) -> dict:
     except FileNotFoundError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     return {"user_id": user_id, "feedback": service.user_feedback(user_id)}
+
+
+@app.get("/users/{user_id}/watchlist")
+def user_watchlist(user_id: int) -> dict:
+    try:
+        service = get_service()
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    return service.user_watchlist(user_id)
+
+
+@app.post("/watchlist")
+def add_watchlist(payload: WatchlistIn) -> JSONResponse:
+    try:
+        service = get_service()
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    try:
+        result = service.add_watchlist(payload.user_id, payload.item_id)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return JSONResponse(result)
+
+
+@app.delete("/users/{user_id}/watchlist/{item_id}")
+def remove_watchlist(user_id: int, item_id: int) -> JSONResponse:
+    try:
+        service = get_service()
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    try:
+        result = service.remove_watchlist(user_id, item_id)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return JSONResponse(result)
 
 
 @app.post("/feedback")

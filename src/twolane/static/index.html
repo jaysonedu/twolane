@@ -206,7 +206,20 @@
     }
     .retrieval .score { color: #1d7d6c; }
     .ranking .score { color: #b3531d; }
-    .history .card, .drawer .card, .catalog .card { min-height: 118px; flex-basis: 188px; cursor: pointer; }
+    .history .card, .drawer .card, .catalog .card, .watchlist .card { min-height: 118px; flex-basis: 188px; cursor: pointer; }
+    .watchlist {
+      background: var(--asphalt-2);
+      border: 1px solid var(--line);
+      padding: 16px 18px 14px;
+    }
+    .watchlist h2 {
+      margin: 0 0 10px;
+      font-size: 13px;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      font-weight: 600;
+      color: var(--paint);
+    }
     .card-actions { display: flex; gap: 6px; }
     .card-actions button {
       min-width: 0;
@@ -311,7 +324,7 @@
     <div>
       <div class="mark">Jason Q. Qin · recommender</div>
       <h1>two<span>lane</span> <em>dispatch</em></h1>
-      <p class="lede">Lane 1 retrieves with the two-tower index. Lane 2 ranks those candidates. Click a title to open item-tower neighbors. <a href="/metrics/view">Offline metrics</a>.</p>
+      <p class="lede">Lane 1 retrieves with the two-tower index. Lane 2 ranks those candidates. Click a title to open item-tower neighbors. Save a title to the watchlist from catalog or dispatch and open it later. <a href="/metrics/view">Offline metrics</a>.</p>
     </div>
     <form class="controls" id="controls">
       <label>User
@@ -376,6 +389,11 @@
         <div class="track" id="recommendation-history"></div>
       </div>
     </section>
+    <section class="watchlist" id="watchlist-panel">
+      <h2>Watchlist</h2>
+      <p class="status" id="watchlist-status">Save a title from catalog or a lane, then open this list later.</p>
+      <div class="track" id="watchlist"></div>
+    </section>
     <section class="catalog" id="catalog-panel">
       <h2>Catalog</h2>
       <div class="catalog-bar">
@@ -425,6 +443,9 @@
     const recommendationHistoryTrack = document.getElementById("recommendation-history");
     const catalogTrack = document.getElementById("catalog");
     const catalogStats = document.getElementById("catalog-stats");
+    const watchlistTrack = document.getElementById("watchlist");
+    const watchlistStatus = document.getElementById("watchlist-status");
+    let watchlistIds = new Set();
     const chips = document.getElementById("chips");
     const banner = document.getElementById("banner");
     const status = document.getElementById("status");
@@ -467,6 +488,10 @@
       return `<div class="factors">${factors.slice(0, 4).map(factor => `<span class="factor">${escapeHtml(factor.name)}</span>`).join("")}</div>`;
     }
 
+    function saveLabel(itemId) {
+      return watchlistIds.has(Number(itemId)) ? "Saved" : "Save";
+    }
+
     function card(item, index) {
       const why = item.why ? `<div class="why">${escapeHtml(item.why)}</div>` : "";
       return `<div class="card" data-item-id="${item.item_id}">
@@ -478,6 +503,7 @@
         <div class="card-actions">
           <button type="button" data-feedback="like" data-item-id="${item.item_id}">Like</button>
           <button type="button" data-feedback="hide" data-item-id="${item.item_id}">Hide</button>
+          <button type="button" data-watchlist="add" data-item-id="${item.item_id}">${saveLabel(item.item_id)}</button>
         </div>
         <div class="score">${displayScore(item)}</div>
       </div>`;
@@ -507,11 +533,25 @@
     }
 
     function catalogCard(item, index) {
-      return `<button class="card" type="button" data-item-id="${item.item_id}">
+      return `<div class="card" data-item-id="${item.item_id}">
         <div class="rank">title ${index + 1} · ${item.year}</div>
         <h2>${escapeHtml(item.title)}</h2>
         ${genreChips(item.genres)}
-      </button>`;
+        <div class="card-actions">
+          <button type="button" data-watchlist="add" data-item-id="${item.item_id}">${saveLabel(item.item_id)}</button>
+        </div>
+      </div>`;
+    }
+
+    function watchlistCard(item, index) {
+      return `<div class="card" data-item-id="${item.item_id}">
+        <div class="rank">saved ${index + 1} · ${item.year}</div>
+        <h2>${escapeHtml(item.title)}</h2>
+        ${genreChips(item.genres)}
+        <div class="card-actions">
+          <button type="button" data-watchlist="remove" data-item-id="${item.item_id}">Remove</button>
+        </div>
+      </div>`;
     }
 
     function similarCard(item, index) {
@@ -644,6 +684,45 @@
         : placeholder("No neighbors", "The item tower returned no similar titles.");
     }
 
+    function currentUserId() {
+      const cold = document.getElementById("cold").value;
+      return cold ? Number(cold) : Number(userSelect.value);
+    }
+
+    async function loadWatchlist(userId) {
+      const res = await fetch(`/users/${userId}/watchlist`);
+      if (!res.ok) {
+        watchlistTrack.innerHTML = placeholder("Watchlist unavailable", "The saved-title list could not be loaded.");
+        return;
+      }
+      const data = await res.json();
+      const items = data.items || [];
+      watchlistIds = new Set(items.map(item => Number(item.item_id)));
+      watchlistStatus.textContent = items.length
+        ? `${items.length} saved title${items.length === 1 ? "" : "s"} for user ${data.user_id}.`
+        : "Save a title from catalog or a lane, then open this list later.";
+      watchlistTrack.innerHTML = items.length
+        ? items.map((item, i) => watchlistCard(item, i)).join("")
+        : placeholder("Empty watchlist", "Save a catalog or dispatch title to keep it here.");
+    }
+
+    async function sendWatchlist(itemId, action) {
+      const userId = currentUserId();
+      const res = action === "remove"
+        ? await fetch(`/users/${userId}/watchlist/${itemId}`, { method: "DELETE" })
+        : await fetch("/watchlist", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ user_id: userId, item_id: Number(itemId) }),
+          });
+      if (!res.ok) return;
+      await loadWatchlist(userId);
+      await loadCatalog();
+      document.querySelectorAll("[data-watchlist='add']").forEach(node => {
+        node.textContent = saveLabel(node.getAttribute("data-item-id"));
+      });
+    }
+
     async function loadRecommendationHistory(userId) {
       const res = await fetch(`/users/${userId}/recommendations?limit=6`);
       if (!res.ok) {
@@ -703,6 +782,7 @@
         ? live.map((item, i) => historyCard(item, i)).join("")
         : placeholder("No live events", "Like or hide a title to record session feedback.");
       await loadRecommendationHistory(data.user_id);
+      await loadWatchlist(data.user_id);
       const emptyDetail = data.genre
         ? `No unseen ${data.genre} titles were available for this request.`
         : "The catalog returned no titles for this request.";
@@ -812,6 +892,13 @@
         sendFeedback(feedbackNode.getAttribute("data-item-id"), feedbackNode.getAttribute("data-feedback"));
         return;
       }
+      const watchNode = event.target.closest("[data-watchlist]");
+      if (watchNode) {
+        event.preventDefault();
+        event.stopPropagation();
+        sendWatchlist(watchNode.getAttribute("data-item-id"), watchNode.getAttribute("data-watchlist"));
+        return;
+      }
       const cardNode = event.target.closest("[data-item-id]");
       if (!cardNode) return;
       showSimilar(cardNode.getAttribute("data-item-id"));
@@ -842,7 +929,8 @@
     Promise.all([loadUsers(), loadGenres()]).then(async () => {
       applyQueryParams();
       renderChips(catalogGenres);
-      await Promise.all([run(), loadCatalog()]);
+      await run();
+      await loadCatalog();
       const similarId = new URLSearchParams(window.location.search).get("similar");
       if (similarId) await showSimilar(similarId);
     });

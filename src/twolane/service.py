@@ -21,6 +21,7 @@ from twolane.explain import (
 from twolane.features import split_genres
 from twolane.feedback import FeedbackStore
 from twolane.rec_history import RecommendationHistory
+from twolane.watchlist import WatchlistStore
 from twolane.paths import ARTIFACTS_DIR, PROCESSED_DIR
 from twolane.popularity import PopularityBaseline
 from twolane.prepare import load_processed
@@ -56,12 +57,14 @@ class RecommenderService:
         artifacts_dir: Path | None = None,
         feedback_path: Path | None = None,
         history_path: Path | None = None,
+        watchlist_path: Path | None = None,
     ) -> None:
         self.artifacts_dir = artifacts_dir or ARTIFACTS_DIR
         self.feedback = FeedbackStore(feedback_path or (self.artifacts_dir / "feedback.jsonl"))
         self.recommendation_history = RecommendationHistory(
             history_path or (self.artifacts_dir / "recommendation_history.jsonl")
         )
+        self.watchlist = WatchlistStore(watchlist_path or (self.artifacts_dir / "watchlist.jsonl"))
         self.tables = load_processed()
         self.items = self.tables["items"].set_index("item_id")
         self.users = self.tables["users"].set_index("user_id")
@@ -304,6 +307,35 @@ class RecommenderService:
             else:
                 rows.append({"item_id": item_id, **extra})
         return rows
+
+    def user_watchlist(self, user_id: int) -> dict[str, Any]:
+        items: list[dict[str, Any]] = []
+        for item_id in self.watchlist.item_ids(user_id):
+            if item_id in self.items.index:
+                items.append(self._item_payload(item_id))
+            else:
+                items.append({"item_id": item_id, "title": "", "genres": "", "year": 0})
+        return {"user_id": int(user_id), "items": items, "n": len(items)}
+
+    def add_watchlist(self, user_id: int, item_id: int) -> dict[str, Any]:
+        if int(item_id) not in self.items.index:
+            raise KeyError(f"unknown item_id {item_id}")
+        recorded = self.watchlist.add(user_id, item_id)
+        payload = self.user_watchlist(user_id)
+        payload["ok"] = True
+        payload["event"] = recorded
+        payload["saved"] = True
+        return payload
+
+    def remove_watchlist(self, user_id: int, item_id: int) -> dict[str, Any]:
+        if int(item_id) not in self.items.index:
+            raise KeyError(f"unknown item_id {item_id}")
+        recorded = self.watchlist.remove(user_id, item_id)
+        payload = self.user_watchlist(user_id)
+        payload["ok"] = True
+        payload["event"] = recorded
+        payload["saved"] = False
+        return payload
 
     def record_feedback(self, user_id: int, item_id: int, event: str) -> dict[str, Any]:
         if int(item_id) not in self.items.index:
