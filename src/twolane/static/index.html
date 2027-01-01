@@ -500,6 +500,7 @@
     const notesTrack = document.getElementById("notes");
     const notesStatus = document.getElementById("notes-status");
     let notesById = {};
+    let noteEditorRequestId = 0;
     let tasteGenres = [];
     let tasteItemIds = [];
     let coldStartIds = [];
@@ -941,21 +942,34 @@
     }
 
     async function openNoteEditor(itemId) {
+      const requestId = ++noteEditorRequestId;
       const userId = currentUserId();
+      const textField = document.getElementById("note-text");
       document.getElementById("note-item").value = String(itemId);
+      textField.value = "";
+      textField.disabled = true;
+      notesStatus.textContent = `Loading note for title ${itemId}…`;
       const res = await fetch(`/users/${userId}/notes/${itemId}`);
+      if (requestId !== noteEditorRequestId) return;
       if (res.ok) {
         const data = await res.json();
-        document.getElementById("note-text").value = data.note || "";
+        if (requestId !== noteEditorRequestId) return;
+        textField.value = data.note || "";
       }
-      document.getElementById("note-text").focus();
+      textField.disabled = false;
+      textField.focus();
       notesStatus.textContent = `Editing note for title ${itemId}.`;
     }
 
     async function saveNote() {
       const userId = currentUserId();
       const itemId = Number(document.getElementById("note-item").value);
-      const note = document.getElementById("note-text").value.trim();
+      const textField = document.getElementById("note-text");
+      if (textField.disabled) {
+        notesStatus.textContent = "Wait for the current note to finish loading.";
+        return;
+      }
+      const note = textField.value.trim();
       if (!itemId) {
         notesStatus.textContent = "Choose a catalog or recommended title id first.";
         return;

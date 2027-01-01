@@ -47,6 +47,7 @@ def test_title_notes_on_catalog_and_recommended_titles(tmp_path: Path) -> None:
             assert "Title notes" in home.text
             assert "data-note" in home.text
             assert "loadNotes" in home.text
+            assert "noteEditorRequestId" in home.text
 
             empty = client.get("/users/1/notes")
             assert empty.status_code == 200
