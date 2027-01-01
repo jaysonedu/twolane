@@ -456,6 +456,15 @@ def save_cold_start(user_id: int, payload: ColdStartIn) -> JSONResponse:
     return JSONResponse(result)
 
 
+@app.get("/users/{user_id}/genre-profile")
+def user_genre_profile(user_id: int) -> dict:
+    try:
+        service = get_service()
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    return service.user_genre_profile(user_id)
+
+
 @app.get("/users/{user_id}/taste")
 def user_taste(user_id: int) -> dict:
     try:
