@@ -484,6 +484,19 @@ def remove_watchlist(user_id: int, item_id: int) -> JSONResponse:
     return JSONResponse(result)
 
 
+@app.get("/users/{user_id}/watchlist/{item_id}/similar")
+def watchlist_similar(user_id: int, item_id: int, k: int = Query(8, ge=1, le=40)) -> JSONResponse:
+    try:
+        service = get_service()
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    try:
+        result = service.watchlist_similar(user_id, item_id, k=k)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return JSONResponse(result)
+
+
 @app.post("/feedback")
 def record_feedback(payload: FeedbackIn) -> JSONResponse:
     try:

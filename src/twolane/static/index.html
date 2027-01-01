@@ -649,6 +649,7 @@
         <h2>${escapeHtml(item.title)}</h2>
         ${genreChips(item.genres)}
         <div class="card-actions">
+          <button type="button" data-watchlist-similar="${item.item_id}">Similar</button>
           <button type="button" data-watchlist="remove" data-item-id="${item.item_id}">Remove</button>
         </div>
       </div>`;
@@ -807,7 +808,7 @@
       </article>`;
     }
 
-    async function showSimilar(itemId) {
+    async function showSimilar(itemId, url) {
       const requestId = ++similarRequestId;
       similarTitle.textContent = "Similar titles";
       similarSeed.textContent = "Loading neighbors…";
@@ -815,7 +816,7 @@
       drawer.classList.add("open");
       backdrop.classList.add("open");
       drawer.setAttribute("aria-hidden", "false");
-      const res = await fetch(`/similar?item_id=${itemId}&k=6`);
+      const res = await fetch(url || `/similar?item_id=${itemId}&k=6`);
       if (requestId !== similarRequestId) return;
       if (!res.ok) {
         similarSeed.textContent = "";
@@ -824,12 +825,18 @@
       }
       const data = await res.json();
       if (requestId !== similarRequestId) return;
-      similarTitle.textContent = `Similar to ${data.seed.title}`;
+      const prefix = data.source === "watchlist" ? "Watchlist neighbors for" : "Similar to";
+      similarTitle.textContent = `${prefix} ${data.seed.title}`;
       similarSeed.textContent = `${data.seed.year} · ${String(data.seed.genres).replaceAll("|", " · ")}`;
       const neighbors = data.items || [];
       similarTrack.innerHTML = neighbors.length
         ? neighbors.map((item, i) => similarCard(item, i)).join("")
         : placeholder("No neighbors", "The item tower returned no similar titles.");
+    }
+
+    function showWatchlistSimilar(itemId) {
+      const userId = currentUserId();
+      return showSimilar(itemId, `/users/${userId}/watchlist/${itemId}/similar?k=6`);
     }
 
     function currentUserId() {
@@ -1229,6 +1236,13 @@
         event.preventDefault();
         event.stopPropagation();
         clearNote(clearNoteNode.getAttribute("data-note-clear"));
+        return;
+      }
+      const watchSimilarNode = event.target.closest("[data-watchlist-similar]");
+      if (watchSimilarNode) {
+        event.preventDefault();
+        event.stopPropagation();
+        showWatchlistSimilar(watchSimilarNode.getAttribute("data-watchlist-similar"));
         return;
       }
       const watchNode = event.target.closest("[data-watchlist]");
