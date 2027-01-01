@@ -307,6 +307,21 @@
       pointer-events: auto;
     }
     .drawer h2 { color: var(--retrieval); }
+    .reason-block {
+      background: var(--paper);
+      color: var(--ink);
+      padding: 14px;
+      display: grid;
+      gap: 8px;
+    }
+    .reason-block h3 {
+      margin: 8px 0 0;
+      font-size: 12px;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+    }
+    .reason-row { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; }
+    .reason-row span { color: #5c584e; }
     .drawer .track { flex-direction: column; overflow: visible; }
     .drawer .card { flex-basis: auto; width: 100%; }
     .drawer-head {
@@ -329,7 +344,7 @@
     <div>
       <div class="mark">Jason Q. Qin · recommender</div>
       <h1>two<span>lane</span> <em>dispatch</em></h1>
-      <p class="lede">Lane 1 retrieves with the two-tower index. Lane 2 ranks those candidates. Click a title to open item-tower neighbors. Save a title to the watchlist from catalog or dispatch and open it later. Edit genre and title preferences on the taste profile. A new user can pick a few titles and get seeded recommendations. <a href="/metrics/view">Offline metrics</a>.</p>
+      <p class="lede">Lane 1 retrieves with the two-tower index. Lane 2 ranks those candidates. Click a title to open item-tower neighbors. Why opens the retrieval and rank factors behind one recommendation. Save a title to the watchlist from catalog or dispatch and open it later. Edit genre and title preferences on the taste profile. A new user can pick a few titles and get seeded recommendations. <a href="/metrics/view">Offline metrics</a>.</p>
     </div>
     <form class="controls" id="controls">
       <label>User
@@ -536,6 +551,7 @@
           <button type="button" data-feedback="like" data-item-id="${item.item_id}">Like</button>
           <button type="button" data-feedback="hide" data-item-id="${item.item_id}">Hide</button>
           <button type="button" data-watchlist="add" data-item-id="${item.item_id}">${saveLabel(item.item_id)}</button>
+          <button type="button" data-reason="${item.item_id}">Why</button>
         </div>
         <div class="score">${displayScore(item)}</div>
       </div>`;
@@ -704,6 +720,52 @@
       similarTitle.textContent = "Similar titles";
       similarSeed.textContent = "";
       similarTrack.innerHTML = "";
+    }
+
+    function formatScore(value) {
+      if (value == null || value === "") return "—";
+      return Number(value).toFixed(3);
+    }
+
+    async function showReason(itemId) {
+      const requestId = ++similarRequestId;
+      const userId = currentUserId();
+      similarTitle.textContent = "Recommendation reason";
+      similarSeed.textContent = "Loading retrieval and rank factors…";
+      similarTrack.innerHTML = placeholder("Loading", "Fetching the factor breakdown.");
+      drawer.classList.add("open");
+      backdrop.classList.add("open");
+      drawer.setAttribute("aria-hidden", "false");
+      const res = await fetch(`/explain?user_id=${userId}&item_id=${itemId}`);
+      if (requestId !== similarRequestId) return;
+      if (!res.ok) {
+        similarSeed.textContent = "";
+        similarTrack.innerHTML = placeholder("Reason unavailable", "The explanation request failed.");
+        return;
+      }
+      const data = await res.json();
+      if (requestId !== similarRequestId) return;
+      similarTitle.textContent = data.title || "Recommendation reason";
+      similarSeed.textContent = data.why || "";
+      const retrieval = data.retrieval || {};
+      const ranking = data.ranking || {};
+      const factors = data.factors || [];
+      similarTrack.innerHTML = `<article class="reason-block">
+        <div class="reason-row"><span>Title</span><strong>${escapeHtml(data.title || "")}</strong></div>
+        <div class="reason-row"><span>Year · genres</span><strong>${escapeHtml(data.year)} · ${escapeHtml(String(data.genres || "").replaceAll("|", " · "))}</strong></div>
+        <h3>Retrieval</h3>
+        <div class="reason-row"><span>In candidate pool</span><strong>${retrieval.in_candidate_pool ? "yes" : "no"}</strong></div>
+        <div class="reason-row"><span>Retrieval rank</span><strong>${retrieval.candidate_rank ?? "—"}</strong></div>
+        <div class="reason-row"><span>Tower score</span><strong>${formatScore(retrieval.tower_score)}</strong></div>
+        <div class="reason-row"><span>Match score</span><strong>${formatScore(retrieval.match_score)}</strong></div>
+        <h3>Ranking</h3>
+        <div class="reason-row"><span>Ranker score</span><strong>${formatScore(ranking.ranker_score)}</strong></div>
+        <div class="reason-row"><span>Genre overlap</span><strong>${formatScore(ranking.genre_overlap)}</strong></div>
+        <div class="reason-row"><span>Popularity</span><strong>${formatScore(ranking.popularity)}</strong></div>
+        <div class="reason-row"><span>Lane</span><strong>${escapeHtml(ranking.lane || "")}</strong></div>
+        <h3>Factors</h3>
+        ${factors.map(factor => `<div class="reason-row"><span>${escapeHtml(factor.name)}</span><strong>${formatScore(factor.value)}</strong></div><div class="meta">${escapeHtml(factor.detail || "")}</div>`).join("")}
+      </article>`;
     }
 
     async function showSimilar(itemId) {
@@ -1029,6 +1091,13 @@
         sendFeedback(feedbackNode.getAttribute("data-item-id"), feedbackNode.getAttribute("data-feedback"));
         return;
       }
+      const reasonNode = event.target.closest("[data-reason]");
+      if (reasonNode) {
+        event.preventDefault();
+        event.stopPropagation();
+        showReason(reasonNode.getAttribute("data-reason"));
+        return;
+      }
       const watchNode = event.target.closest("[data-watchlist]");
       if (watchNode) {
         event.preventDefault();
@@ -1118,6 +1187,8 @@
       await loadCatalog();
       const similarId = new URLSearchParams(window.location.search).get("similar");
       if (similarId) await showSimilar(similarId);
+      const reasonId = new URLSearchParams(window.location.search).get("reason");
+      if (reasonId) await showReason(reasonId);
     });
   </script>
 </body>
