@@ -33,6 +33,7 @@ from twolane.explain import (
 )
 from twolane.features import split_genres
 from twolane.feedback import FeedbackStore
+from twolane.group import group_rank, normalize_aggregation, normalize_member_scores, validate_group
 from twolane.notes import TitleNoteStore
 from twolane.queue import RecommendationQueueStore
 from twolane.recent import RecentlyViewedStore
@@ -1288,6 +1289,69 @@ class RecommenderService:
                 self.tables, self.model, store, self.index, self.ranker, k=k
             )
         return self._beyond_accuracy[k]
+
+    def group_recommend(
+        self,
+        user_ids: list[int],
+        k: int = SETTINGS.default_k,
+        aggregation: str | None = None,
+        genre: str | None = None,
+    ) -> dict[str, Any]:
+        members = validate_group(user_ids)
+        method = normalize_aggregation(aggregation)
+        for user_id in members:
+            if user_id not in self.store.user_index:
+                raise KeyError(f"unknown user_id {user_id}")
+        k = max(1, min(int(k), 40))
+        genre = self.normalize_genre(genre)
+        excluded: set[int] = set()
+        for user_id in members:
+            excluded |= self._excluded_items(user_id)
+        size = len(self.store.item_ids)
+        scores: dict[int, dict[int, float]] = {}
+        ranks: dict[int, dict[int, int]] = {}
+        for user_id in members:
+            hits = self.index.search(self.user_vector(user_id), k=size, exclude=excluded)
+            pool = self._score_known_user(user_id, self._filter_pairs(hits, genre))
+            scores[user_id] = normalize_member_scores(dict(pool))
+            ranks[user_id] = {item_id: pos for pos, (item_id, _) in enumerate(pool, start=1)}
+        chosen = group_rank(scores, k, method)
+        items = [
+            self._item_payload(
+                item_id,
+                {
+                    "score": float(score),
+                    "members": [
+                        {"user_id": m, "score": scores[m][item_id], "rank": ranks[m][item_id]} for m in members
+                    ],
+                },
+            )
+            for item_id, score in chosen
+        ]
+        summary = []
+        for m in members:
+            values = [scores[m][i] for i, _ in chosen]
+            summary.append(
+                {
+                    "user_id": m,
+                    "preferred_genres": sorted(self._preferred_genres(m)),
+                    "satisfaction": float(np.mean(values)) if values else 0.0,
+                    "in_personal_top_k": sum(ranks[m][i] <= k for i, _ in chosen),
+                }
+            )
+        n_candidates = len(scores[members[0]])
+        return {
+            "user_ids": members,
+            "k": k,
+            "aggregation": method,
+            "genre": genre or "",
+            "n_excluded": len(excluded),
+            "n_candidates": n_candidates,
+            "members": summary,
+            "min_satisfaction": min(row["satisfaction"] for row in summary),
+            "items": items,
+            "message": "" if items else "No titles are unseen by every member for this request.",
+        }
 
     def compare_titles(self, left_item_id: int, right_item_id: int) -> dict[str, Any]:
         left = self.item_detail(int(left_item_id))

@@ -363,6 +363,8 @@
     .lab .card { min-height: 118px; flex-basis: 200px; }
     .lab input[type="range"] { padding: 0; min-width: 220px; accent-color: var(--paint); }
     .lab .table-wrap { overflow-x: auto; }
+    .lab .member-row { display: flex; justify-content: space-between; font-size: 12px; color: #3f3c34; }
+    .lab .chips { margin-bottom: 12px; }
     .lab tr.active td { color: var(--paint); font-weight: 600; }
     .lab td button { min-width: 0; padding: 4px 10px; font-size: 12px; }
     @media (max-width: 900px) {
@@ -549,6 +551,29 @@
       <h2>Saved searches</h2>
       <p class="status" id="saved-searches-status">Save a catalog search, then run it again from this list.</p>
       <div class="track" id="saved-searches"></div>
+    </section>
+    <section class="lab" id="group-panel">
+      <h2>Group recommendations</h2>
+      <div class="catalog-bar">
+        <label>Member <select id="group-user"></select></label>
+        <button class="ghost" type="button" id="group-add">Add member</button>
+        <label>Aggregation
+          <select id="group-aggregation">
+            <option value="average">Average</option>
+            <option value="least_misery">Least misery</option>
+            <option value="most_pleasure">Most pleasure</option>
+            <option value="fair">Fair turns</option>
+          </select>
+        </label>
+        <button type="button" id="group-run">Recommend for group</button>
+      </div>
+      <div class="chips" id="group-members" aria-label="Group members"></div>
+      <p class="status" id="group-status">Add two to eight users to find titles none of them has seen.</p>
+      <div class="track" id="group-list"></div>
+      <div class="table-wrap"><table id="group-summary" hidden>
+        <thead><tr><th>Member</th><th>Preferred genres</th><th>Satisfaction</th><th>In personal top k</th></tr></thead>
+        <tbody id="group-rows"></tbody>
+      </table></div>
     </section>
     <section class="lane retrieval" data-lane="Lane 1 · retrieval">
       <div class="track" id="retrieval"></div>
@@ -952,6 +977,7 @@
       userSelect.innerHTML = data.user_ids.map(id => `<option value="${id}">user ${id}</option>`).join("");
       fillUserSelect(document.getElementById("compare-left"), data.user_ids);
       fillUserSelect(document.getElementById("compare-right"), data.user_ids);
+      initGroup(data.user_ids);
       if (data.user_ids.length > 1) document.getElementById("compare-right").value = String(data.user_ids[1]);
     }
 
@@ -1634,6 +1660,84 @@
       </tr>`).join("");
     }
 
+    let groupMembers = [];
+    let groupRequestId = 0;
+    const groupStatus = document.getElementById("group-status");
+
+    async function errorText(res, fallback) {
+      try {
+        const body = await res.json();
+        return typeof body.detail === "string" ? body.detail : fallback;
+      } catch (error) {
+        return fallback;
+      }
+    }
+
+    function renderGroupMembers() {
+      document.getElementById("group-members").innerHTML = groupMembers.map(id =>
+        `<button class="chip active" type="button" data-group-remove="${id}" aria-label="Remove user ${id}">user ${id} ×</button>`).join("");
+    }
+
+    function initGroup(ids) {
+      const select = document.getElementById("group-user");
+      fillUserSelect(select, ids);
+      groupMembers = ids.slice(0, 3).map(Number);
+      if (ids.length > 3) select.value = String(ids[3]);
+      renderGroupMembers();
+    }
+
+    function clearGroup() {
+      groupRequestId++;
+      document.getElementById("group-list").innerHTML = "";
+      document.getElementById("group-summary").hidden = true;
+      groupStatus.textContent = groupMembers.length < 2
+        ? "Add at least two users."
+        : "Group changed. Run Recommend for group to refresh.";
+    }
+
+    function groupCard(item, index) {
+      return `<div class="card" data-item-id="${item.item_id}">
+        <div class="rank">#${index + 1} · ${item.year}</div>
+        <h2>${escapeHtml(item.title)}</h2>
+        ${genreChips(item.genres)}
+        <div>${item.members.map(m => `<div class="member-row"><span>user ${m.user_id}</span><span>${percent(m.score)} · #${m.rank}</span></div>`).join("")}</div>
+        <div class="score">${percent(item.score)} group</div>
+      </div>`;
+    }
+
+    async function recommendForGroup() {
+      clearGroup();
+      if (groupMembers.length < 2) return;
+      const requestId = ++groupRequestId;
+      groupStatus.textContent = "Scoring titles for the group.";
+      const res = await fetch("/recommend/group", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          user_ids: groupMembers,
+          k: Number(document.getElementById("k").value || 8),
+          aggregation: document.getElementById("group-aggregation").value,
+        }),
+      });
+      if (requestId !== groupRequestId) return;
+      if (!res.ok) {
+        groupStatus.textContent = await errorText(res, "Group request failed. Check k and the members.");
+        return;
+      }
+      const data = await res.json();
+      if (requestId !== groupRequestId) return;
+      if (!data.items.length) {
+        groupStatus.textContent = data.message;
+        return;
+      }
+      groupStatus.textContent = `${data.n_candidates} titles unseen by all ${data.user_ids.length} members · ${data.n_excluded} excluded · lowest satisfaction ${percent(data.min_satisfaction)}`;
+      document.getElementById("group-list").innerHTML = data.items.map(groupCard).join("");
+      document.getElementById("group-rows").innerHTML = data.members.map(m => `<tr>
+        <td>user ${m.user_id}</td><td>${escapeHtml(m.preferred_genres.join(", ") || "none")}</td>
+        <td>${percent(m.satisfaction)}</td><td>${m.in_personal_top_k} of ${data.items.length}</td></tr>`).join("");
+      document.getElementById("group-summary").hidden = false;
+    }
+
     async function loadMetrics() {
       const res = await fetch("/metrics");
       const data = await res.json();
@@ -1976,6 +2080,25 @@
       if (!node) return;
       diversityStrength.value = node.getAttribute("data-strength");
       applyDiversity(true);
+    });
+    document.getElementById("group-run").addEventListener("click", recommendForGroup);
+    document.getElementById("group-aggregation").addEventListener("change", () => {
+      if (document.getElementById("group-list").children.length) recommendForGroup();
+    });
+    document.getElementById("group-add").addEventListener("click", () => {
+      const id = Number(document.getElementById("group-user").value);
+      if (groupMembers.includes(id)) { groupStatus.textContent = `user ${id} is already in the group.`; return; }
+      if (groupMembers.length >= 8) { groupStatus.textContent = "A group holds at most eight users."; return; }
+      groupMembers = [...groupMembers, id];
+      renderGroupMembers();
+      clearGroup();
+    });
+    document.getElementById("group-members").addEventListener("click", (event) => {
+      const node = event.target.closest("[data-group-remove]");
+      if (!node) return;
+      groupMembers = groupMembers.filter(id => id !== Number(node.getAttribute("data-group-remove")));
+      renderGroupMembers();
+      clearGroup();
     });
     document.getElementById("compare-run").addEventListener("click", compareUsers);
     document.getElementById("title-compare-run").addEventListener("click", compareTitles);
