@@ -62,7 +62,7 @@
       flex-wrap: wrap;
     }
     label { display: grid; gap: 6px; font-size: 12px; color: var(--muted); letter-spacing: 0.08em; text-transform: uppercase; }
-    select, input, button {
+    select, input, textarea, button {
       font: inherit;
       border: 1px solid #3a3d34;
       background: var(--asphalt-2);
@@ -212,7 +212,7 @@
       border: 1px solid var(--line);
       padding: 16px 18px 14px;
     }
-    .watchlist h2, .taste h2 {
+    .watchlist h2, .taste h2, .notes h2 {
       margin: 0 0 10px;
       font-size: 13px;
       letter-spacing: 0.18em;
@@ -220,11 +220,13 @@
       font-weight: 600;
       color: var(--paint);
     }
-    .taste {
+    .taste, .notes {
       background: var(--asphalt-2);
       border: 1px solid var(--line);
       padding: 16px 18px 14px;
     }
+    .note-line { font-size: 12px; color: #3f3c34; line-height: 1.35; }
+    textarea { min-width: 220px; min-height: 64px; resize: vertical; }
     .card-actions { display: flex; gap: 6px; }
     .card-actions button {
       min-width: 0;
@@ -344,7 +346,7 @@
     <div>
       <div class="mark">Jason Q. Qin · recommender</div>
       <h1>two<span>lane</span> <em>dispatch</em></h1>
-      <p class="lede">Lane 1 retrieves with the two-tower index. Lane 2 ranks those candidates. Click a title to open item-tower neighbors. Why opens the retrieval and rank factors behind one recommendation. Save a title to the watchlist from catalog or dispatch and open it later. Edit genre and title preferences on the taste profile. A new user can pick a few titles and get seeded recommendations. <a href="/metrics/view">Offline metrics</a>.</p>
+      <p class="lede">Lane 1 retrieves with the two-tower index. Lane 2 ranks those candidates. Click a title to open item-tower neighbors. Why opens the retrieval and rank factors behind one recommendation. Save a title to the watchlist from catalog or dispatch and open it later. Leave a short note on a catalog or recommended title. Edit genre and title preferences on the taste profile. A new user can pick a few titles and get seeded recommendations. <a href="/metrics/view">Offline metrics</a>.</p>
     </div>
     <form class="controls" id="controls">
       <label>User
@@ -413,6 +415,16 @@
       <h2>Watchlist</h2>
       <p class="status" id="watchlist-status">Save a title from catalog or a lane, then open this list later.</p>
       <div class="track" id="watchlist"></div>
+    </section>
+    <section class="notes" id="notes-panel">
+      <h2>Title notes</h2>
+      <p class="status" id="notes-status">Write a short note on a catalog or recommended title.</p>
+      <div class="catalog-bar">
+        <input id="note-item" type="number" min="1" placeholder="Title id" />
+        <textarea id="note-text" maxlength="180" placeholder="Short note"></textarea>
+        <button type="button" id="note-save">Save note</button>
+      </div>
+      <div class="track" id="notes"></div>
     </section>
     <section class="taste" id="cold-start-panel">
       <h2>Cold start</h2>
@@ -485,6 +497,9 @@
     const watchlistTrack = document.getElementById("watchlist");
     const watchlistStatus = document.getElementById("watchlist-status");
     let watchlistIds = new Set();
+    const notesTrack = document.getElementById("notes");
+    const notesStatus = document.getElementById("notes-status");
+    let notesById = {};
     let tasteGenres = [];
     let tasteItemIds = [];
     let coldStartIds = [];
@@ -539,6 +554,12 @@
       return watchlistIds.has(Number(itemId)) ? "Saved" : "Save";
     }
 
+    function noteLine(itemId) {
+      const note = notesById[Number(itemId)];
+      if (!note) return "";
+      return `<div class="note-line">${escapeHtml(note)}</div>`;
+    }
+
     function card(item, index) {
       const why = item.why ? `<div class="why">${escapeHtml(item.why)}</div>` : "";
       return `<div class="card" data-item-id="${item.item_id}">
@@ -547,10 +568,12 @@
         ${genreChips(item.genres)}
         ${why}
         ${factorRow(item)}
+        ${noteLine(item.item_id)}
         <div class="card-actions">
           <button type="button" data-feedback="like" data-item-id="${item.item_id}">Like</button>
           <button type="button" data-feedback="hide" data-item-id="${item.item_id}">Hide</button>
           <button type="button" data-watchlist="add" data-item-id="${item.item_id}">${saveLabel(item.item_id)}</button>
+          <button type="button" data-note="${item.item_id}">Note</button>
           <button type="button" data-reason="${item.item_id}">Why</button>
         </div>
         <div class="score">${displayScore(item)}</div>
@@ -585,10 +608,12 @@
         <div class="rank">title ${index + 1} · ${item.year}</div>
         <h2>${escapeHtml(item.title)}</h2>
         ${genreChips(item.genres)}
+        ${noteLine(item.item_id)}
         <div class="card-actions">
           <button type="button" data-watchlist="add" data-item-id="${item.item_id}">${saveLabel(item.item_id)}</button>
           <button type="button" data-taste="add" data-item-id="${item.item_id}">Prefer</button>
           <button type="button" data-cold-seed="${item.item_id}">Seed</button>
+          <button type="button" data-note="${item.item_id}">Note</button>
         </div>
       </div>`;
     }
@@ -600,6 +625,19 @@
         ${genreChips(item.genres)}
         <div class="card-actions">
           <button type="button" data-taste="remove" data-item-id="${item.item_id}">Drop</button>
+        </div>
+      </div>`;
+    }
+
+    function noteCard(item, index) {
+      return `<div class="card" data-item-id="${item.item_id}">
+        <div class="rank">note ${index + 1} · ${item.year}</div>
+        <h2>${escapeHtml(item.title)}</h2>
+        ${genreChips(item.genres)}
+        <div class="note-line">${escapeHtml(item.note || "")}</div>
+        <div class="card-actions">
+          <button type="button" data-note="${item.item_id}">Edit</button>
+          <button type="button" data-note-clear="${item.item_id}">Clear</button>
         </div>
       </div>`;
     }
@@ -884,6 +922,72 @@
       await run();
     }
 
+    async function loadNotes(userId) {
+      const res = await fetch(`/users/${userId}/notes`);
+      if (!res.ok) {
+        notesTrack.innerHTML = placeholder("Notes unavailable", "Saved title notes could not be loaded.");
+        return;
+      }
+      const data = await res.json();
+      const items = data.items || [];
+      notesById = {};
+      items.forEach(item => { notesById[Number(item.item_id)] = item.note || ""; });
+      notesStatus.textContent = items.length
+        ? `${items.length} note${items.length === 1 ? "" : "s"} for user ${data.user_id}.`
+        : "Write a short note on a catalog or recommended title.";
+      notesTrack.innerHTML = items.length
+        ? items.map((item, i) => noteCard(item, i)).join("")
+        : placeholder("No title notes", "Use Note on a catalog or recommended title to keep a reminder.");
+    }
+
+    async function openNoteEditor(itemId) {
+      const userId = currentUserId();
+      document.getElementById("note-item").value = String(itemId);
+      const res = await fetch(`/users/${userId}/notes/${itemId}`);
+      if (res.ok) {
+        const data = await res.json();
+        document.getElementById("note-text").value = data.note || "";
+      }
+      document.getElementById("note-text").focus();
+      notesStatus.textContent = `Editing note for title ${itemId}.`;
+    }
+
+    async function saveNote() {
+      const userId = currentUserId();
+      const itemId = Number(document.getElementById("note-item").value);
+      const note = document.getElementById("note-text").value.trim();
+      if (!itemId) {
+        notesStatus.textContent = "Choose a catalog or recommended title id first.";
+        return;
+      }
+      if (!note) {
+        notesStatus.textContent = "Write a short note before saving.";
+        return;
+      }
+      const res = await fetch(`/users/${userId}/notes/${itemId}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ note }),
+      });
+      if (!res.ok) {
+        notesStatus.textContent = "Title note could not be saved.";
+        return;
+      }
+      await loadNotes(userId);
+      await loadCatalog();
+    }
+
+    async function clearNote(itemId) {
+      const userId = currentUserId();
+      const res = await fetch(`/users/${userId}/notes/${itemId}`, { method: "DELETE" });
+      if (!res.ok) return;
+      if (Number(document.getElementById("note-item").value) === Number(itemId)) {
+        document.getElementById("note-text").value = "";
+      }
+      await loadNotes(userId);
+      await loadCatalog();
+    }
+
     async function loadWatchlist(userId) {
       const res = await fetch(`/users/${userId}/watchlist`);
       if (!res.ok) {
@@ -980,6 +1084,7 @@
         : placeholder("No live events", "Like or hide a title to record session feedback.");
       await loadRecommendationHistory(data.user_id);
       await loadWatchlist(data.user_id);
+      await loadNotes(data.user_id);
       await loadTaste(data.user_id);
       await loadColdStart(data.user_id);
       const emptyDetail = data.genre
@@ -1098,6 +1203,20 @@
         showReason(reasonNode.getAttribute("data-reason"));
         return;
       }
+      const noteNode = event.target.closest("[data-note]");
+      if (noteNode) {
+        event.preventDefault();
+        event.stopPropagation();
+        openNoteEditor(noteNode.getAttribute("data-note"));
+        return;
+      }
+      const clearNoteNode = event.target.closest("[data-note-clear]");
+      if (clearNoteNode) {
+        event.preventDefault();
+        event.stopPropagation();
+        clearNote(clearNoteNode.getAttribute("data-note-clear"));
+        return;
+      }
       const watchNode = event.target.closest("[data-watchlist]");
       if (watchNode) {
         event.preventDefault();
@@ -1152,6 +1271,7 @@
     document.getElementById("compare-run").addEventListener("click", compareUsers);
     document.getElementById("cold-start-run").addEventListener("click", saveAndSeed);
     document.getElementById("taste-save").addEventListener("click", saveTaste);
+    document.getElementById("note-save").addEventListener("click", saveNote);
     document.getElementById("taste-add-title").addEventListener("click", () => {
       const itemId = Number(document.getElementById("taste-item").value);
       if (!itemId) return;

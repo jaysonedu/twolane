@@ -31,6 +31,10 @@ class WatchlistIn(BaseModel):
     item_id: int
 
 
+class NoteIn(BaseModel):
+    note: str = Field(..., min_length=1, max_length=180)
+
+
 class TasteIn(BaseModel):
     preferred_genres: list[str] = Field(default_factory=list)
     preferred_item_ids: list[int] = Field(default_factory=list)
@@ -392,6 +396,56 @@ def save_taste(user_id: int, payload: TasteIn) -> JSONResponse:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return JSONResponse(result)
+
+
+@app.get("/users/{user_id}/notes")
+def user_notes(user_id: int) -> dict:
+    try:
+        service = get_service()
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    return service.user_notes(user_id)
+
+
+@app.get("/users/{user_id}/notes/{item_id}")
+def user_note(user_id: int, item_id: int) -> JSONResponse:
+    try:
+        service = get_service()
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    try:
+        result = service.user_note(user_id, item_id)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return JSONResponse(result)
+
+
+@app.put("/users/{user_id}/notes/{item_id}")
+def save_note(user_id: int, item_id: int, payload: NoteIn) -> JSONResponse:
+    try:
+        service = get_service()
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    try:
+        result = service.save_note(user_id, item_id, payload.note)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return JSONResponse(result)
+
+
+@app.delete("/users/{user_id}/notes/{item_id}")
+def clear_note(user_id: int, item_id: int) -> JSONResponse:
+    try:
+        service = get_service()
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    try:
+        result = service.clear_note(user_id, item_id)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
     return JSONResponse(result)
 
 

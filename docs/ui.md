@@ -9,13 +9,14 @@ The page at `/` is a single static file served by FastAPI. The header links to `
 3. The history rail lists recent train titles. A live-feedback rail lists like, hide, dislike, and click events from this process. A recommendation-history rail lists the lists this process has already served for the current user.
 4. The compare panel ranks two chosen users and reports shared train titles, shared ranked titles, and genre overlap.
 5. The watchlist panel lists titles saved from catalog or a lane. Save on a catalog or dispatch card posts `/watchlist`. The list can be opened again after a later Run lanes. Remove drops a saved title.
-6. The taste profile shows preferred genres and titles. Genre chips toggle, Prefer on a catalog card adds a title, and Save taste writes `/users/{id}/taste`. Later `/recommend` calls use the edited profile.
-7. The Cold start panel lists titles a new user picked. Seed on a catalog card adds a pick. Seed recommendations posts `/users/{id}/cold-start` and reruns the lanes.
-8. The catalog panel searches titles and reports catalog stats. Typing, Enter, or Search catalog refreshes the cards. A slower earlier catalog response is ignored, and every card title contains the current query. Genre chips also filter this panel. Catalog cards also offer Save for the watchlist, Prefer for the taste profile, and Seed for cold start.
-9. Lane 1 shows the top `k` retrieval candidates with cosine mapped to a match percentage. The status line still reports how many candidates the tower retrieved.
-10. Lane 2 shows the ranker's ordered list and rank probability. Cards show why-text, factor names, and Like / Hide / Save / Why buttons.
-11. The shoulder lists the popularity baseline for the same user and filter.
-12. Clicking a card opens a drawer of `/similar` neighbors from the item tower. The drawer stays hidden until that click, and Close clears it. Like and Hide post `/feedback` and then rerun the lanes so a hidden title drops out. Save keeps the title on the watchlist without changing the ranked order. Why opens the same drawer with retrieval rank, ranker score, and the factor list for that one recommendation.
+6. The title-notes panel lists short notes. Note on a catalog or dispatch card fills the editor. Save note writes `/users/{id}/notes/{item_id}`. Clear drops a saved note.
+7. The taste profile shows preferred genres and titles. Genre chips toggle, Prefer on a catalog card adds a title, and Save taste writes `/users/{id}/taste`. Later `/recommend` calls use the edited profile.
+8. The Cold start panel lists titles a new user picked. Seed on a catalog card adds a pick. Seed recommendations posts `/users/{id}/cold-start` and reruns the lanes.
+9. The catalog panel searches titles and reports catalog stats. Typing, Enter, or Search catalog refreshes the cards. A slower earlier catalog response is ignored, and every card title contains the current query. Genre chips also filter this panel. Catalog cards also offer Save for the watchlist, Prefer for the taste profile, Seed for cold start, and Note.
+10. Lane 1 shows the top `k` retrieval candidates with cosine mapped to a match percentage. The status line still reports how many candidates the tower retrieved.
+11. Lane 2 shows the ranker's ordered list and rank probability. Cards show why-text, factor names, and Like / Hide / Save / Note / Why buttons.
+12. The shoulder lists the popularity baseline for the same user and filter.
+13. Clicking a card opens a drawer of `/similar` neighbors from the item tower. The drawer stays hidden until that click, and Close clears it. Like and Hide post `/feedback` and then rerun the lanes so a hidden title drops out. Save keeps the title on the watchlist without changing the ranked order. Note writes a short reminder for that title. Why opens the same drawer with retrieval rank, ranker score, and the factor list for that one recommendation.
 
 ## Empty and cold-start states
 
