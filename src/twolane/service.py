@@ -22,6 +22,7 @@ from twolane.explain import (
 from twolane.features import split_genres
 from twolane.feedback import FeedbackStore
 from twolane.notes import TitleNoteStore
+from twolane.queue import RecommendationQueueStore
 from twolane.recent import RecentlyViewedStore
 from twolane.searches import SavedSearchStore
 from twolane.rec_history import RecommendationHistory
@@ -68,6 +69,7 @@ class RecommenderService:
         notes_path: Path | None = None,
         recent_path: Path | None = None,
         searches_path: Path | None = None,
+        queue_path: Path | None = None,
     ) -> None:
         self.artifacts_dir = artifacts_dir or ARTIFACTS_DIR
         self.feedback = FeedbackStore(feedback_path or (self.artifacts_dir / "feedback.jsonl"))
@@ -80,6 +82,7 @@ class RecommenderService:
         self.notes = TitleNoteStore(notes_path or (self.artifacts_dir / "notes.json"))
         self.recent = RecentlyViewedStore(recent_path or (self.artifacts_dir / "recent.json"))
         self.saved_searches = SavedSearchStore(searches_path or (self.artifacts_dir / "saved_searches.json"))
+        self.queues = RecommendationQueueStore(queue_path or (self.artifacts_dir / "recommendation_queue.json"))
         self.tables = load_processed()
         self.items = self.tables["items"].set_index("item_id")
         self.users = self.tables["users"].set_index("user_id")
@@ -246,6 +249,67 @@ class RecommenderService:
         payload["event"] = recorded
         payload["item"] = self.item_detail(int(item_id))
         return payload
+
+    def _queue_payload(self, user_id: int) -> dict[str, Any]:
+        saved = self.queues.get(int(user_id))
+        if saved is None:
+            return {
+                "user_id": int(user_id),
+                "k": 0,
+                "index": 0,
+                "n": 0,
+                "position": 0,
+                "items": [],
+                "current": None,
+            }
+        items = [
+            self._item_payload(item_id)
+            for item_id in saved["item_ids"]
+            if item_id in self.items.index
+        ]
+        index = int(saved["index"]) if items else 0
+        if items:
+            index = max(0, min(index, len(items) - 1))
+        current = items[index] if items else None
+        return {
+            "user_id": int(user_id),
+            "k": int(saved["k"]),
+            "index": index,
+            "n": len(items),
+            "position": (index + 1) if items else 0,
+            "items": items,
+            "current": current,
+        }
+
+    def user_queue(self, user_id: int, k: int = 6, *, refresh: bool = False) -> dict[str, Any]:
+        size = max(1, min(int(k), 8))
+        saved = self.queues.get(int(user_id))
+        if refresh or saved is None or int(saved.get("k") or 0) != size or not saved.get("item_ids"):
+            ranked = self.recommend(user_id=int(user_id), k=size)
+            item_ids = [int(item["item_id"]) for item in ranked.get("items") or []]
+            self.queues.put(int(user_id), item_ids, k=size, index=0)
+        return self._queue_payload(int(user_id))
+
+    def step_queue(self, user_id: int, delta: int) -> dict[str, Any]:
+        if self.queues.get(int(user_id)) is None:
+            self.user_queue(int(user_id))
+        self.queues.step(int(user_id), int(delta))
+        return self._queue_payload(int(user_id))
+
+    def view_queue_title(self, user_id: int) -> dict[str, Any]:
+        payload = self._queue_payload(int(user_id))
+        current = payload.get("current")
+        if current is None:
+            payload = self.user_queue(int(user_id))
+            current = payload.get("current")
+        if current is None:
+            raise KeyError(f"no recommendation queue for user {user_id}")
+        viewed = self.record_recent(int(user_id), int(current["item_id"]))
+        result = self._queue_payload(int(user_id))
+        result["ok"] = True
+        result["viewed"] = viewed["item"]
+        result["recent"] = viewed["items"]
+        return result
 
     def user_saved_searches(self, user_id: int) -> dict[str, Any]:
         items = self.saved_searches.for_user(int(user_id))

@@ -539,6 +539,58 @@ def clear_note(user_id: int, item_id: int) -> JSONResponse:
     return JSONResponse(result)
 
 
+@app.get("/users/{user_id}/queue")
+def user_queue(
+    user_id: int,
+    k: int = Query(6, ge=1, le=8),
+    refresh: bool = Query(False),
+) -> dict:
+    try:
+        service = get_service()
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    return service.user_queue(user_id, k=k, refresh=refresh)
+
+
+@app.post("/users/{user_id}/queue/next")
+def queue_next(user_id: int) -> JSONResponse:
+    try:
+        service = get_service()
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    try:
+        result = service.step_queue(user_id, 1)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return JSONResponse(result)
+
+
+@app.post("/users/{user_id}/queue/back")
+def queue_back(user_id: int) -> JSONResponse:
+    try:
+        service = get_service()
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    try:
+        result = service.step_queue(user_id, -1)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return JSONResponse(result)
+
+
+@app.post("/users/{user_id}/queue/view")
+def queue_view(user_id: int) -> JSONResponse:
+    try:
+        service = get_service()
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    try:
+        result = service.view_queue_title(user_id)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return JSONResponse(result)
+
+
 @app.get("/users/{user_id}/recent")
 def user_recent(user_id: int) -> dict:
     try:

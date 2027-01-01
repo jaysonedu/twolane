@@ -225,7 +225,7 @@
       border: 1px solid var(--line);
       padding: 16px 18px 14px;
     }
-    .history .card, .drawer .card, .catalog .card, .watchlist .card, .recent .card, .saved-searches .card, #title-compare-panel .card { min-height: 118px; flex-basis: 188px; cursor: pointer; }
+    .history .card, .drawer .card, .catalog .card, .watchlist .card, .recent .card, .saved-searches .card, #title-compare-panel .card, #queue-panel .card { min-height: 118px; flex-basis: 188px; cursor: pointer; }
     .watchlist {
       background: var(--asphalt-2);
       border: 1px solid var(--line);
@@ -465,6 +465,17 @@
       <p class="status" id="recent-status">Open a title to record it here, then reopen one from this list.</p>
       <div class="track" id="recent"></div>
     </section>
+    <section class="recent" id="queue-panel">
+      <h2>Recommendation queue</h2>
+      <p class="status" id="queue-status">Step through a short recommendation queue and record the current title as viewed.</p>
+      <div class="catalog-bar">
+        <button class="ghost" type="button" id="queue-back">Back</button>
+        <button type="button" id="queue-view">Mark viewed</button>
+        <button class="ghost" type="button" id="queue-next">Next</button>
+        <button class="ghost" type="button" id="queue-refresh">Refresh queue</button>
+      </div>
+      <div class="track" id="queue"></div>
+    </section>
     <section class="notes" id="hidden-panel">
       <h2>Hidden titles</h2>
       <p class="status" id="hidden-status">Hide a recommended title to keep it off later lists, then restore it here.</p>
@@ -576,6 +587,8 @@
     let watchlistIds = new Set();
     const recentTrack = document.getElementById("recent");
     const recentStatus = document.getElementById("recent-status");
+    const queueTrack = document.getElementById("queue");
+    const queueStatus = document.getElementById("queue-status");
     const savedSearchesTrack = document.getElementById("saved-searches");
     const savedSearchesStatus = document.getElementById("saved-searches-status");
     const notesTrack = document.getElementById("notes");
@@ -770,6 +783,18 @@
         <div class="card-actions">
           <button type="button" data-watchlist-similar="${item.item_id}">Similar</button>
           <button type="button" data-watchlist="remove" data-item-id="${item.item_id}">Remove</button>
+        </div>
+      </div>`;
+    }
+
+    function queueCard(item, position, total) {
+      return `<div class="card" data-item-id="${item.item_id}">
+        <div class="rank">queue ${position} of ${total} · ${item.year}</div>
+        <h2>${escapeHtml(item.title)}</h2>
+        ${genreChips(item.genres)}
+        <div class="card-actions">
+          <button type="button" data-open-title="${item.item_id}">Open</button>
+          <button type="button" data-queue-view="${item.item_id}">Mark viewed</button>
         </div>
       </div>`;
     }
@@ -1343,6 +1368,51 @@
       await loadCatalog();
     }
 
+    function renderQueue(data) {
+      const items = data.items || [];
+      const current = data.current;
+      queueStatus.textContent = current
+        ? `Queue ${data.position} of ${data.n} for user ${data.user_id}: ${current.title}. Mark viewed records this title.`
+        : "No recommendation queue yet. Run lanes, then refresh the queue.";
+      queueTrack.innerHTML = current
+        ? queueCard(current, data.position, data.n)
+        : placeholder("Empty queue", "Recommendations will fill a short queue for this user.");
+    }
+
+    async function loadQueue(userId, refresh) {
+      const params = new URLSearchParams({ k: "6" });
+      if (refresh) params.set("refresh", "true");
+      const res = await fetch(`/users/${userId}/queue?${params.toString()}`);
+      if (!res.ok) {
+        queueTrack.innerHTML = placeholder("Queue unavailable", "The recommendation queue could not be loaded.");
+        return;
+      }
+      renderQueue(await res.json());
+    }
+
+    async function stepQueue(direction) {
+      const userId = currentUserId();
+      const path = direction < 0 ? "back" : "next";
+      const res = await fetch(`/users/${userId}/queue/${path}`, { method: "POST" });
+      if (!res.ok) {
+        queueStatus.textContent = "The recommendation queue could not step.";
+        return;
+      }
+      renderQueue(await res.json());
+    }
+
+    async function viewQueueTitle() {
+      const userId = currentUserId();
+      const res = await fetch(`/users/${userId}/queue/view`, { method: "POST" });
+      if (!res.ok) {
+        queueStatus.textContent = "The current queue title could not be recorded as viewed.";
+        return;
+      }
+      const data = await res.json();
+      renderQueue(data);
+      await loadRecent(userId);
+    }
+
     async function loadRecent(userId) {
       const res = await fetch(`/users/${userId}/recent`);
       if (!res.ok) {
@@ -1520,6 +1590,7 @@
       await loadRecommendationHistory(data.user_id);
       await loadWatchlist(data.user_id);
       await loadRecent(data.user_id);
+      await loadQueue(data.user_id, false);
       await loadSavedSearches(data.user_id);
       await loadHidden(data.user_id);
       await loadNotes(data.user_id);
@@ -1687,6 +1758,13 @@
         sendWatchlist(watchNode.getAttribute("data-item-id"), watchNode.getAttribute("data-watchlist"));
         return;
       }
+      const queueViewNode = event.target.closest("[data-queue-view]");
+      if (queueViewNode) {
+        event.preventDefault();
+        event.stopPropagation();
+        viewQueueTitle();
+        return;
+      }
       const titleCompareNode = event.target.closest("[data-title-compare]");
       if (titleCompareNode) {
         event.preventDefault();
@@ -1795,6 +1873,10 @@
     });
     document.getElementById("compare-run").addEventListener("click", compareUsers);
     document.getElementById("title-compare-run").addEventListener("click", compareTitles);
+    document.getElementById("queue-back").addEventListener("click", () => stepQueue(-1));
+    document.getElementById("queue-next").addEventListener("click", () => stepQueue(1));
+    document.getElementById("queue-view").addEventListener("click", viewQueueTitle);
+    document.getElementById("queue-refresh").addEventListener("click", () => loadQueue(currentUserId(), true));
     document.getElementById("cold-start-run").addEventListener("click", saveAndSeed);
     document.getElementById("taste-save").addEventListener("click", saveTaste);
     document.getElementById("note-save").addEventListener("click", saveNote);
