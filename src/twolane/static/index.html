@@ -357,6 +357,14 @@
       align-items: start;
       margin-bottom: 12px;
     }
+    .lab { background: var(--asphalt-2); border: 1px solid var(--line); padding: 16px 18px 14px; }
+    .lab > h2 { margin: 0 0 10px; font-size: 13px; letter-spacing: 0.18em; text-transform: uppercase; font-weight: 600; color: var(--paint); }
+    .lab .catalog-bar { align-items: end; }
+    .lab .card { min-height: 118px; flex-basis: 200px; }
+    .lab input[type="range"] { padding: 0; min-width: 220px; accent-color: var(--paint); }
+    .lab .table-wrap { overflow-x: auto; }
+    .lab tr.active td { color: var(--paint); font-weight: 600; }
+    .lab td button { min-width: 0; padding: 4px 10px; font-size: 12px; }
     @media (max-width: 900px) {
       header, main { padding-left: 18px; padding-right: 18px; }
       header { flex-direction: column; align-items: stretch; }
@@ -544,6 +552,30 @@
     </section>
     <section class="lane retrieval" data-lane="Lane 1 · retrieval">
       <div class="track" id="retrieval"></div>
+    </section>
+    <section class="lab" id="diversity-panel">
+      <h2>Diversity control</h2>
+      <div class="catalog-bar">
+        <label>Strength <span id="diversity-value">30%</span>
+          <input id="diversity-strength" type="range" min="0" max="1" step="0.05" value="0.3" />
+        </label>
+        <label>Similarity
+          <select id="diversity-similarity">
+            <option value="genre">Genre overlap</option>
+            <option value="embedding">Item embedding</option>
+            <option value="blend">Blend of both</option>
+          </select>
+        </label>
+        <button type="button" id="diversity-apply">Apply diversity</button>
+        <button class="ghost" type="button" id="diversity-off">Turn off</button>
+      </div>
+      <p class="status" id="diversity-status"></p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Strength</th><th>Diversity</th><th>Relevance</th><th>Genres</th><th>Replaced</th><th></th></tr></thead>
+          <tbody id="diversity-sweep"></tbody>
+        </table>
+      </div>
     </section>
     <section class="lane ranking" data-lane="Lane 2 · ranking">
       <div class="track" id="ranking"></div>
@@ -1540,6 +1572,67 @@
         : placeholder("No served lists", "Run the lanes to record a recommendation list for this user.");
     }
 
+    const diversityToggle = document.getElementById("diversify");
+    const diversityStrength = document.getElementById("diversity-strength");
+    const diversitySimilarity = document.getElementById("diversity-similarity");
+    let diversitySweepId = 0;
+
+    function percent(value) {
+      return `${Math.round(Number(value || 0) * 100)}%`;
+    }
+
+    function addDiversityParams(params) {
+      if (!diversityToggle.checked) return;
+      params.set("diversify", "true");
+      params.set("diversity_strength", diversityStrength.value);
+      params.set("similarity", diversitySimilarity.value);
+    }
+
+    function showDiversityValue() {
+      document.getElementById("diversity-value").textContent = percent(diversityStrength.value);
+    }
+
+    function applyDiversity(enabled) {
+      diversityToggle.checked = enabled;
+      showDiversityValue();
+      run();
+    }
+
+    async function loadDiversity(data, params) {
+      const line = document.getElementById("diversity-status");
+      const report = data.diversity_report;
+      line.textContent = report
+        ? `Strength ${percent(data.diversity_strength)} · diversity ${percent(report.diversity_before)} → ${percent(report.diversity_after)} · relevance ${percent(report.relevance_before)} → ${percent(report.relevance_after)} · genres ${report.genres_before} → ${report.genres_after} · ${report.n_replaced} replaced`
+        : `Diversity reranking is off. Lane 2 diversity is ${percent(data.diversity)}.`;
+      const query = new URLSearchParams(params);
+      query.delete("diversify");
+      query.delete("diversity_strength");
+      query.set("similarity", diversitySimilarity.value);
+      const requestId = ++diversitySweepId;
+      const res = await fetch(`/recommend/diversity-sweep?${query.toString()}`);
+      if (requestId !== diversitySweepId) return;
+      const body = document.getElementById("diversity-sweep");
+      if (!res.ok) {
+        body.innerHTML = `<tr><td colspan="6">Diversity preview failed.</td></tr>`;
+        return;
+      }
+      const sweep = await res.json();
+      if (requestId !== diversitySweepId) return;
+      if (!sweep.pool_size) {
+        body.innerHTML = `<tr><td colspan="6">No candidates to rerank for these filters.</td></tr>`;
+        return;
+      }
+      const current = report ? Number(data.diversity_strength) : 0;
+      body.innerHTML = sweep.points.map(point => `<tr class="${Math.abs(point.strength - current) < 0.001 ? "active" : ""}">
+        <td>${percent(point.strength)}</td>
+        <td>${percent(point.diversity)}</td>
+        <td>${percent(point.relevance)}</td>
+        <td>${point.n_genres}</td>
+        <td>${point.n_replaced}</td>
+        <td><button class="ghost" type="button" data-strength="${point.strength}">Use</button></td>
+      </tr>`).join("");
+    }
+
     async function loadMetrics() {
       const res = await fetch("/metrics");
       const data = await res.json();
@@ -1569,7 +1662,7 @@
       if (yearMin) params.set("year_min", yearMin);
       if (yearMax) params.set("year_max", yearMax);
       if (retrieveK) params.set("retrieve_k", retrieveK);
-      if (document.getElementById("diversify").checked) params.set("diversify", "true");
+      addDiversityParams(params);
       const res = await fetch(`/recommend?${params.toString()}`);
       const data = await res.json();
       setBanner(data);
@@ -1603,6 +1696,7 @@
       fill(retrieval, pool.slice(0, data.k || k), "Empty retrieval lane", emptyDetail);
       fill(ranking, data.items || [], "Empty ranking lane", emptyDetail);
       fill(baseline, data.baseline || [], "Empty popularity shoulder", emptyDetail);
+      await loadDiversity(data, params);
       await loadMetrics();
     }
 
@@ -1618,7 +1712,7 @@
       if (yearMin) params.set("year_min", yearMin);
       if (yearMax) params.set("year_max", yearMax);
       if (retrieveK) params.set("retrieve_k", retrieveK);
-      if (document.getElementById("diversify").checked) params.set("diversify", "true");
+      addDiversityParams(params);
       return params;
     }
 
@@ -1871,6 +1965,17 @@
       if (!cardNode) return;
       showTitleDetail(cardNode.getAttribute("data-item-id"));
     });
+    diversityStrength.addEventListener("input", showDiversityValue);
+    diversityStrength.addEventListener("change", () => applyDiversity(true));
+    diversitySimilarity.addEventListener("change", () => run());
+    document.getElementById("diversity-apply").addEventListener("click", () => applyDiversity(true));
+    document.getElementById("diversity-off").addEventListener("click", () => applyDiversity(false));
+    document.getElementById("diversity-sweep").addEventListener("click", (event) => {
+      const node = event.target.closest("[data-strength]");
+      if (!node) return;
+      diversityStrength.value = node.getAttribute("data-strength");
+      applyDiversity(true);
+    });
     document.getElementById("compare-run").addEventListener("click", compareUsers);
     document.getElementById("title-compare-run").addEventListener("click", compareTitles);
     document.getElementById("queue-back").addEventListener("click", () => stepQueue(-1));
@@ -1907,6 +2012,12 @@
       if (params.get("year_max")) document.getElementById("year-max").value = params.get("year_max");
       if (params.get("retrieve_k")) document.getElementById("retrieve-k").value = params.get("retrieve_k");
       if (params.get("diversify") === "true") document.getElementById("diversify").checked = true;
+      if (params.get("diversity_strength")) {
+        diversityStrength.value = params.get("diversity_strength");
+        diversityToggle.checked = true;
+      }
+      if (["genre", "embedding", "blend"].includes(params.get("similarity"))) diversitySimilarity.value = params.get("similarity");
+      showDiversityValue();
       if (params.get("q")) document.getElementById("catalog-query").value = params.get("q");
       if (params.get("catalog_genre")) catalogBrowseGenre = params.get("catalog_genre");
       if (params.get("catalog_year")) catalogBrowseYear = params.get("catalog_year");

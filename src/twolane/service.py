@@ -10,7 +10,17 @@ import numpy as np
 from twolane.catalog import catalog_stats, genre_browse, item_record, search_catalog, year_browse
 from twolane.cold_start import ColdStartStore
 from twolane.config import SETTINGS
-from twolane.diversity import genre_jaccard, intra_list_diversity, mmr_rerank
+from twolane.diversity import (
+    SWEEP_STRENGTHS,
+    genre_jaccard,
+    intra_list_diversity,
+    lambda_for_strength,
+    make_similarity,
+    mmr_rerank,
+    normalize_similarity,
+    rerank_by_strength,
+    tradeoff_report,
+)
 from twolane.explain import (
     cosine_to_match_score,
     explanation_factors,
@@ -87,6 +97,7 @@ class RecommenderService:
         self.items = self.tables["items"].set_index("item_id")
         self.users = self.tables["users"].set_index("user_id")
         self.seen = seen_items(self.tables["train"])
+        self.item_genres = {int(i): str(g) for i, g in self.items["genres"].items()}
         self.popularity = PopularityBaseline().fit(self.tables["train"])
         self.model, self.store, self.index = load_trained(self.artifacts_dir)
         self._base_user_genre_matrix = np.array(self.store.user_genre_matrix, copy=True)
@@ -421,9 +432,30 @@ class RecommenderService:
             return genre_jaccard(str(self.items.loc[left, "genres"]), str(self.items.loc[right, "genres"]))
         return 0.0
 
-    def _diversify_payloads(self, items: list[dict[str, Any]], k: int, lambda_: float) -> list[dict[str, Any]]:
+    def _similarity_fn(self, mode: str):
+        def cosine(left: int, right: int) -> float | None:
+            if left in self.index.id_to_row and right in self.index.id_to_row:
+                return float(np.dot(self.index.vector_for(left), self.index.vector_for(right)))
+            return None
+
+        return make_similarity(mode, self.item_genres, cosine)
+
+    def _diversify_payloads(
+        self,
+        items: list[dict[str, Any]],
+        k: int,
+        lambda_: float,
+        control: tuple[float, str, dict[str, Any]] | None = None,
+    ) -> list[dict[str, Any]]:
         if not items:
             return items
+        if control is not None:
+            strength, mode, report = control
+            scored = [(int(item["item_id"]), float(item.get("score", 0.0))) for item in items]
+            order = rerank_by_strength(scored, self._similarity_fn(mode), k, strength)
+            report.update(tradeoff_report(scored, order, self.item_genres, k))
+            by_id = {int(item["item_id"]): item for item in items}
+            return [by_id[item_id] for item_id in order]
         order = mmr_rerank(
             [int(item["item_id"]) for item in items],
             [float(item.get("score", 0.0)) for item in items],
@@ -793,8 +825,11 @@ class RecommenderService:
         year_max: int | None = None,
         diversify: bool = False,
         mmr_lambda: float = 0.7,
+        control: tuple[float, str, dict[str, Any]] | None = None,
     ) -> list[dict[str, Any]]:
         pool_k = len(self.popularity.ranked_items) if (genre or year_min is not None or year_max is not None) else k
+        if control is not None and pool_k == k:
+            pool_k = max(k, SETTINGS.retrieve_k)
         popular = self._filter_pairs(
             self.popularity.recommend(user_id, seen, k=pool_k),
             genre,
@@ -820,7 +855,7 @@ class RecommenderService:
                 )
             )
         if diversify:
-            items = self._diversify_payloads(items, k, mmr_lambda)
+            items = self._diversify_payloads(items, k, mmr_lambda, control)
         return items[:k]
 
     def user_cold_start(self, user_id: int) -> dict[str, Any]:
@@ -870,6 +905,7 @@ class RecommenderService:
         year_max: int | None,
         diversify: bool,
         mmr_lambda: float,
+        control: tuple[float, str, dict[str, Any]] | None = None,
     ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
         blocked = set(seen)
         blocked.update(seed_ids)
@@ -905,7 +941,7 @@ class RecommenderService:
         for item in items:
             item["lane"] = "ranking"
         if diversify:
-            items = self._diversify_payloads(items, k, mmr_lambda)
+            items = self._diversify_payloads(items, k, mmr_lambda, control)
         else:
             items = items[:k]
         return candidates[: max(k, retrieve_width)], items
@@ -921,6 +957,8 @@ class RecommenderService:
         diversify: bool = False,
         mmr_lambda: float = 0.7,
         seed_item_ids: list[int] | None = None,
+        diversity_strength: float | None = None,
+        similarity: str | None = None,
     ) -> dict[str, Any]:
         started = time.perf_counter()
         k = max(1, min(int(k), 40))
@@ -928,6 +966,13 @@ class RecommenderService:
         year_min = None if year_min is None else int(year_min)
         year_max = None if year_max is None else int(year_max)
         mmr_lambda = min(1.0, max(0.0, float(mmr_lambda)))
+        mode = normalize_similarity(similarity)
+        control: tuple[float, str, dict[str, Any]] | None = None
+        if diversity_strength is not None or (diversify and similarity is not None):
+            strength = 1.0 - mmr_lambda if diversity_strength is None else min(1.0, max(0.0, float(diversity_strength)))
+            diversify = True
+            mmr_lambda = lambda_for_strength(strength)
+            control = (strength, mode, {})
         known = user_id in self.store.user_index
         seen = set(self.seen.get(user_id, set())) if known else set()
         seen.update(self.feedback.blocked_items(user_id))
@@ -957,6 +1002,7 @@ class RecommenderService:
                 year_max,
                 diversify,
                 mmr_lambda,
+                control,
             )
             baseline = self._popularity_payloads(
                 user_id,
@@ -1005,6 +1051,7 @@ class RecommenderService:
                 year_max=year_max,
                 diversify=diversify,
                 mmr_lambda=mmr_lambda,
+                control=control,
             )
             message = "Unknown user; falling back to popularity."
             if (genre or year_min is not None or year_max is not None) and not items:
@@ -1103,7 +1150,7 @@ class RecommenderService:
                     )
                 strategy = "two-tower+ranker"
             if diversify:
-                items = self._diversify_payloads(items, k, mmr_lambda)
+                items = self._diversify_payloads(items, k, mmr_lambda, control)
             else:
                 items = items[:k]
             baseline = self._popularity_payloads(
@@ -1140,11 +1187,95 @@ class RecommenderService:
                 "baseline": baseline,
             }
 
+        if control is not None:
+            result["diversity_strength"] = control[0]
+            result["similarity"] = control[1]
+            result["diversity_report"] = control[2] or tradeoff_report([], [], self.item_genres, k)
+
         latency_ms = (time.perf_counter() - started) * 1000.0
         self.latency.add(latency_ms)
         result["latency_ms"] = latency_ms
         self.recommendation_history.record(result)
         return result
+
+    def _excluded_items(self, user_id: int) -> set[int]:
+        known = user_id in self.store.user_index
+        excluded = set(self.seen.get(user_id, set())) if known else set()
+        excluded.update(self.feedback.blocked_items(user_id))
+        excluded.update(self._preferred_item_ids(user_id))
+        return excluded
+
+    def _score_known_user(
+        self,
+        user_id: int,
+        candidates: list[tuple[int, float]],
+    ) -> list[tuple[int, float]]:
+        if self.ranker is None:
+            return [(int(i), float(s)) for i, s in candidates]
+        ranked = rank_candidates(
+            self.ranker, user_id, candidates, self.store, self.popularity, k=len(candidates)
+        )
+        return [(item.item_id, item.score) for item in ranked]
+
+    def _scored_pool(
+        self,
+        user_id: int,
+        k: int,
+        genre: str | None = None,
+        year_min: int | None = None,
+        year_max: int | None = None,
+        retrieve_k: int | None = None,
+    ) -> list[tuple[int, float]]:
+        """The relevance-ordered pool behind /recommend, without logging or explanations."""
+        excluded = self._excluded_items(user_id)
+        size = len(self.store.item_ids)
+        width = max(k, min(SETTINGS.retrieve_k if retrieve_k is None else int(retrieve_k), size))
+        filtered = bool(genre) or year_min is not None or year_max is not None
+        search = size if filtered else width
+        if user_id in self.store.user_index:
+            hits = self.index.search(self.user_vector(user_id), k=search, exclude=excluded)
+            return self._score_known_user(user_id, self._filter_pairs(hits, genre, year_min, year_max)[:width])
+        seeds = [i for i in self.cold_start.get(user_id) if i in self.items.index]
+        if seeds:
+            hits = self.index.search(self._seed_query(seeds), k=search, exclude=excluded | set(seeds))
+            hits = self._filter_pairs(hits, genre, year_min, year_max)
+            scored = [(i, cosine_to_match_score(s)) for i, s in hits]
+            return sorted(scored, key=lambda p: (-p[1], -self._normalized_popularity(p[0]), p[0]))
+        hits = self.popularity.recommend(user_id, excluded, k=len(self.popularity.ranked_items))
+        hits = self._filter_pairs(hits, genre, year_min, year_max)[: max(k, SETTINGS.retrieve_k)]
+        return [(i, self._normalized_popularity(i)) for i, _ in hits]
+
+    def diversity_sweep(
+        self,
+        user_id: int,
+        k: int = SETTINGS.default_k,
+        similarity: str | None = None,
+        genre: str | None = None,
+        year_min: int | None = None,
+        year_max: int | None = None,
+        retrieve_k: int | None = None,
+    ) -> dict[str, Any]:
+        k = max(1, min(int(k), 40))
+        mode = normalize_similarity(similarity)
+        genre = self.normalize_genre(genre)
+        pool = self._scored_pool(int(user_id), k, genre, year_min, year_max, retrieve_k)
+        sim = self._similarity_fn(mode)
+        points = []
+        for strength in SWEEP_STRENGTHS:
+            chosen = rerank_by_strength(pool, sim, k, strength)
+            report = tradeoff_report(pool, chosen, self.item_genres, k)
+            points.append(
+                {
+                    "strength": strength,
+                    "mmr_lambda": lambda_for_strength(strength),
+                    "diversity": report["diversity_after"],
+                    "relevance": report["relevance_after"],
+                    "n_genres": report["genres_after"],
+                    "n_replaced": report["n_replaced"],
+                    "item_ids": chosen,
+                }
+            )
+        return {"user_id": int(user_id), "k": k, "similarity": mode, "pool_size": len(pool), "points": points}
 
     def compare_titles(self, left_item_id: int, right_item_id: int) -> dict[str, Any]:
         left = self.item_detail(int(left_item_id))
@@ -1370,6 +1501,8 @@ class RecommenderService:
         retrieve_k: int | None = None,
         diversify: bool = False,
         mmr_lambda: float = 0.7,
+        diversity_strength: float | None = None,
+        similarity: str | None = None,
     ) -> dict[str, Any]:
         if not user_ids:
             raise ValueError("user_ids must contain at least one id")
@@ -1385,6 +1518,8 @@ class RecommenderService:
                 retrieve_k=retrieve_k,
                 diversify=diversify,
                 mmr_lambda=mmr_lambda,
+                diversity_strength=diversity_strength,
+                similarity=similarity,
             )
             for user_id in user_ids
         ]

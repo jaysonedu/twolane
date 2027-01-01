@@ -59,6 +59,8 @@ class BatchRecommendIn(BaseModel):
     retrieve_k: int | None = Field(None, ge=1, le=200)
     diversify: bool = False
     mmr_lambda: float = Field(0.7, ge=0.0, le=1.0)
+    diversity_strength: float | None = Field(None, ge=0.0, le=1.0)
+    similarity: str | None = None
 
 
 @app.middleware("http")
@@ -116,6 +118,8 @@ def recommend(
     retrieve_k: int | None = Query(None, ge=1, le=200),
     diversify: bool = Query(False),
     mmr_lambda: float = Query(0.7, ge=0.0, le=1.0),
+    diversity_strength: float | None = Query(None, ge=0.0, le=1.0),
+    similarity: str | None = Query(None),
     seed_item_ids: str | None = Query(None),
 ) -> JSONResponse:
     try:
@@ -138,6 +142,8 @@ def recommend(
             retrieve_k=retrieve_k,
             diversify=diversify,
             mmr_lambda=mmr_lambda,
+            diversity_strength=diversity_strength,
+            similarity=similarity,
             seed_item_ids=seeds,
         )
     except KeyError as exc:
@@ -157,6 +163,8 @@ def recommend_export(
     retrieve_k: int | None = Query(None, ge=1, le=200),
     diversify: bool = Query(False),
     mmr_lambda: float = Query(0.7, ge=0.0, le=1.0),
+    diversity_strength: float | None = Query(None, ge=0.0, le=1.0),
+    similarity: str | None = Query(None),
     format: str = Query("json"),
 ) -> Response:
     try:
@@ -167,16 +175,21 @@ def recommend_export(
         export_format = normalize_export_format(format)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
-    payload = service.recommend(
-        user_id=user_id,
-        k=k,
-        genre=genre,
-        year_min=year_min,
-        year_max=year_max,
-        retrieve_k=retrieve_k,
-        diversify=diversify,
-        mmr_lambda=mmr_lambda,
-    )
+    try:
+        payload = service.recommend(
+            user_id=user_id,
+            k=k,
+            genre=genre,
+            year_min=year_min,
+            year_max=year_max,
+            retrieve_k=retrieve_k,
+            diversify=diversify,
+            mmr_lambda=mmr_lambda,
+            diversity_strength=diversity_strength,
+            similarity=similarity,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     filename = f"twolane-user-{user_id}.{export_format}"
     if export_format == "csv":
         body = recommendation_csv(payload)
@@ -207,6 +220,8 @@ def recommend_batch(payload: BatchRecommendIn) -> JSONResponse:
             retrieve_k=payload.retrieve_k,
             diversify=payload.diversify,
             mmr_lambda=payload.mmr_lambda,
+            diversity_strength=payload.diversity_strength,
+            similarity=payload.similarity,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -729,3 +744,31 @@ def record_feedback(payload: FeedbackIn) -> JSONResponse:
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     return JSONResponse(result)
+
+
+def call_service(fn):
+    try:
+        service = get_service()
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    try:
+        return JSONResponse(fn(service))
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc.args[0])) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.get("/recommend/diversity-sweep")
+def diversity_sweep(
+    user_id: int = Query(...),
+    k: int = Query(10, ge=1, le=40),
+    similarity: str | None = Query(None),
+    genre: str | None = Query(None),
+    year_min: int | None = Query(None),
+    year_max: int | None = Query(None),
+    retrieve_k: int | None = Query(None, ge=1, le=200),
+) -> JSONResponse:
+    return call_service(
+        lambda service: service.diversity_sweep(user_id, k, similarity, genre, year_min, year_max, retrieve_k)
+    )

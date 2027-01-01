@@ -4,7 +4,7 @@ The page at `/` is a single static file served by FastAPI. The header links to `
 
 ## Layout
 
-1. Controls choose a known user, an optional unknown id, `k`, an optional year window, retrieve width, and an MMR diversify toggle. Export JSON and Export CSV download the current ranked list.
+1. Controls choose a known user, an optional unknown id, `k`, an optional year window, retrieve width, and an MMR diversify toggle. The diversity control above lane 2 sets strength and similarity, reports the change from the plain list, and previews five strengths from `/recommend/diversity-sweep`. Export JSON and Export CSV download the current ranked list.
 2. Genre chips call `/recommend` again with `genre`. The **All genres** chip omits the filter.
 3. The history rail lists recent train titles. A live-feedback rail lists like, hide, dislike, click, and restore events from this process. A recommendation-history rail lists the lists this process has already served for the current user.
 4. The compare panel ranks two chosen users and reports shared train titles, shared ranked titles, and genre overlap. A title-compare panel shows two catalog titles side by side, including catalog fields and shared genres. Compare on a catalog card fills the next side.
@@ -29,4 +29,4 @@ Unknown users skip personal history. With no picks, the history rail explains th
 
 ## Query helpers
 
-The UI reads optional query parameters so a reviewer can open a prepared view: `user_id`, `cold`, `k`, `genre`, `year_min`, `year_max`, `retrieve_k`, `diversify`, `q`, `catalog_genre`, `catalog_year`, `sort`, `similar`, `detail`, and `reason`.
+The UI reads optional query parameters so a reviewer can open a prepared view: `user_id`, `cold`, `k`, `genre`, `year_min`, `year_max`, `retrieve_k`, `diversify`, `diversity_strength`, `similarity`, `q`, `catalog_genre`, `catalog_year`, `sort`, `similar`, `detail`, and `reason`.
