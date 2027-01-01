@@ -365,6 +365,10 @@
     .lab .table-wrap { overflow-x: auto; }
     .lab .member-row { display: flex; justify-content: space-between; font-size: 12px; color: #3f3c34; }
     .lab .chips { margin-bottom: 12px; }
+    .lab .sides { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 18px; }
+    .lab select { max-width: 100%; }
+    .lab .up { color: var(--retrieval); }
+    .lab .down { color: var(--cold); }
     .lab tr.active td { color: var(--paint); font-weight: 600; }
     .lab td button { min-width: 0; padding: 4px 10px; font-size: 12px; }
     @media (max-width: 900px) {
@@ -574,6 +578,24 @@
         <thead><tr><th>Member</th><th>Preferred genres</th><th>Satisfaction</th><th>In personal top k</th></tr></thead>
         <tbody id="group-rows"></tbody>
       </table></div>
+    </section>
+    <section class="lab" id="whatif-panel">
+      <h2>What-if simulation</h2>
+      <div class="catalog-bar">
+        <label>Add to history <select id="whatif-add-select"></select></label>
+        <button class="ghost" type="button" id="whatif-add">Add</button>
+        <label>Remove from history <select id="whatif-remove-select"></select></label>
+        <button class="ghost" type="button" id="whatif-remove">Remove</button>
+        <label>Influence <span id="whatif-influence-value">50%</span>
+          <input id="whatif-influence" type="range" min="0" max="1" step="0.1" value="0.5" />
+        </label>
+        <button type="button" id="whatif-run">Simulate</button>
+        <button class="ghost" type="button" id="whatif-reset">Reset</button>
+      </div>
+      <div class="chips" id="whatif-edits" aria-label="Simulated edits"></div>
+      <p class="status" id="whatif-status">Edit this user's history to see how recommendations would change. Nothing is saved.</p>
+      <div class="sides" id="whatif-result"></div>
+      <p class="status" id="whatif-detail"></p>
     </section>
     <section class="lane retrieval" data-lane="Lane 1 · retrieval">
       <div class="track" id="retrieval"></div>
@@ -1738,6 +1760,111 @@
       document.getElementById("group-summary").hidden = false;
     }
 
+    const whatIfHint = "Edit this user's history to see how recommendations would change. Nothing is saved.";
+    const whatIfStatus = document.getElementById("whatif-status");
+    let whatIf = { userId: null, options: null, added: [], removed: [] };
+    let whatIfRequestId = 0;
+
+    function whatIfTitle(id) {
+      const all = whatIf.options ? [...whatIf.options.history, ...whatIf.options.available] : [];
+      const item = all.find(row => row.item_id === id);
+      return item ? item.title : `title ${id}`;
+    }
+
+    function clearWhatIfResult() {
+      whatIfRequestId++;
+      document.getElementById("whatif-result").innerHTML = "";
+      document.getElementById("whatif-detail").textContent = "";
+    }
+
+    function renderWhatIfEdits() {
+      const chip = (id, sign) => `<button class="chip" type="button" data-whatif-drop="${id}" aria-label="Undo ${escapeHtml(whatIfTitle(id))}">${sign} ${escapeHtml(whatIfTitle(id))} ×</button>`;
+      document.getElementById("whatif-edits").innerHTML =
+        whatIf.added.map(id => chip(id, "+")).join("") + whatIf.removed.map(id => chip(id, "−")).join("");
+    }
+
+    function fillWhatIfSelect(id, items) {
+      const select = document.getElementById(id);
+      const previous = select.value;
+      select.innerHTML = items.map(item => `<option value="${item.item_id}">${escapeHtml(item.title)} (${escapeHtml(String(item.genres).replaceAll("|", ", "))})</option>`).join("");
+      if (items.some(item => String(item.item_id) === previous)) select.value = previous;
+    }
+
+    async function loadWhatIf(data) {
+      const same = whatIf.userId === data.user_id;
+      if (!same) whatIf = { userId: data.user_id, options: null, added: [], removed: [] };
+      clearWhatIfResult();
+      ["whatif-add", "whatif-remove", "whatif-run", "whatif-reset"].forEach(id => { document.getElementById(id).disabled = Boolean(data.cold_start); });
+      if (data.cold_start) {
+        fillWhatIfSelect("whatif-add-select", []);
+        fillWhatIfSelect("whatif-remove-select", []);
+        renderWhatIfEdits();
+        whatIfStatus.textContent = "What-if simulation needs a known user with history.";
+        return;
+      }
+      const res = await fetch(`/users/${data.user_id}/what-if`);
+      if (whatIf.userId !== data.user_id) return;
+      if (!res.ok) { whatIfStatus.textContent = "Could not load history for simulation."; return; }
+      whatIf.options = await res.json();
+      fillWhatIfSelect("whatif-add-select", whatIf.options.available);
+      fillWhatIfSelect("whatif-remove-select", whatIf.options.history);
+      renderWhatIfEdits();
+      if (whatIf.added.length + whatIf.removed.length) await runWhatIf();
+      else whatIfStatus.textContent = whatIfHint;
+    }
+
+    function editWhatIf(kind) {
+      if (!whatIf.options) return;
+      const id = Number(document.getElementById(kind === "added" ? "whatif-add-select" : "whatif-remove-select").value);
+      if (!id || whatIf[kind].includes(id)) return;
+      if (whatIf.added.length + whatIf.removed.length >= whatIf.options.max_edits) {
+        whatIfStatus.textContent = `A simulation accepts at most ${whatIf.options.max_edits} edits.`;
+        return;
+      }
+      whatIf[kind] = [...whatIf[kind], id];
+      renderWhatIfEdits();
+      runWhatIf();
+    }
+
+    function whatIfMove(item) {
+      if (item.entered) return `<span class="up">new${item.previous_rank ? ` (was #${item.previous_rank})` : ""}</span>`;
+      if (item.move > 0) return `<span class="up">▲ ${item.move}</span>`;
+      if (item.move < 0) return `<span class="down">▼ ${-item.move}</span>`;
+      return "–";
+    }
+
+    function whatIfTable(title, items, cell) {
+      return `<div class="table-wrap"><table><thead><tr><th>#</th><th>${title}</th><th>Genres</th><th>Change</th></tr></thead><tbody>${items.map(item =>
+        `<tr><td>${item.rank}</td><td>${escapeHtml(item.title)}</td><td>${escapeHtml(String(item.genres).replaceAll("|", ", "))}</td><td>${cell(item)}</td></tr>`).join("")}</tbody></table></div>`;
+    }
+
+    async function runWhatIf() {
+      if (!whatIf.options) return;
+      clearWhatIfResult();
+      const requestId = ++whatIfRequestId;
+      const res = await fetch(`/users/${whatIf.userId}/what-if`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          add_item_ids: whatIf.added,
+          remove_item_ids: whatIf.removed,
+          k: Number(document.getElementById("k").value || 8),
+          influence: Number(document.getElementById("whatif-influence").value),
+        }),
+      });
+      if (requestId !== whatIfRequestId) return;
+      if (!res.ok) { whatIfStatus.textContent = await errorText(res, "Simulation failed. Check k and the edits."); return; }
+      const data = await res.json();
+      if (requestId !== whatIfRequestId) return;
+      const dropped = new Set(data.dropped.map(item => item.item_id));
+      whatIfStatus.textContent = `user ${data.user_id} · history ${data.n_history_before} → ${data.n_history_after} titles · ${percent(data.overlap)} of the list kept · ${data.entered.length} new`;
+      document.getElementById("whatif-result").innerHTML =
+        whatIfTable("Current", data.before, item => dropped.has(item.item_id) ? `<span class="down">dropped</span>` : "kept") +
+        whatIfTable("Simulated", data.after, whatIfMove);
+      const shifts = data.genre_shifts.map(s => `${s.genre} ${s.before.toFixed(2)} → ${s.after.toFixed(2)}`);
+      document.getElementById("whatif-detail").textContent = `Genre weights: ${shifts.join(", ") || "unchanged"}. Saved history is untouched.`;
+    }
+
     async function loadMetrics() {
       const res = await fetch("/metrics");
       const data = await res.json();
@@ -1802,6 +1929,7 @@
       fill(ranking, data.items || [], "Empty ranking lane", emptyDetail);
       fill(baseline, data.baseline || [], "Empty popularity shoulder", emptyDetail);
       await loadDiversity(data, params);
+      await loadWhatIf(data);
       await loadMetrics();
     }
 
@@ -2099,6 +2227,29 @@
       groupMembers = groupMembers.filter(id => id !== Number(node.getAttribute("data-group-remove")));
       renderGroupMembers();
       clearGroup();
+    });
+    document.getElementById("whatif-add").addEventListener("click", () => editWhatIf("added"));
+    document.getElementById("whatif-remove").addEventListener("click", () => editWhatIf("removed"));
+    document.getElementById("whatif-run").addEventListener("click", runWhatIf);
+    document.getElementById("whatif-reset").addEventListener("click", () => {
+      whatIf.added = []; whatIf.removed = [];
+      renderWhatIfEdits(); clearWhatIfResult();
+      whatIfStatus.textContent = whatIfHint;
+    });
+    document.getElementById("whatif-edits").addEventListener("click", (event) => {
+      const node = event.target.closest("[data-whatif-drop]");
+      if (!node) return;
+      const id = Number(node.getAttribute("data-whatif-drop"));
+      whatIf.added = whatIf.added.filter(x => x !== id);
+      whatIf.removed = whatIf.removed.filter(x => x !== id);
+      renderWhatIfEdits();
+      runWhatIf();
+    });
+    document.getElementById("whatif-influence").addEventListener("input", (event) => {
+      document.getElementById("whatif-influence-value").textContent = percent(event.target.value);
+    });
+    document.getElementById("whatif-influence").addEventListener("change", () => {
+      if (whatIf.added.length + whatIf.removed.length) runWhatIf();
     });
     document.getElementById("compare-run").addEventListener("click", compareUsers);
     document.getElementById("title-compare-run").addEventListener("click", compareTitles);

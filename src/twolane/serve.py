@@ -791,3 +791,24 @@ def group_recommend(payload: GroupIn) -> JSONResponse:
     return call_service(
         lambda service: service.group_recommend(payload.user_ids, payload.k, payload.aggregation, payload.genre)
     )
+
+
+class WhatIfIn(BaseModel):
+    add_item_ids: list[int] = Field(default_factory=list, max_length=10)
+    remove_item_ids: list[int] = Field(default_factory=list, max_length=10)
+    k: int = Field(10, ge=1, le=40)
+    influence: float = Field(0.5, ge=0.0, le=1.0)
+
+
+@app.get("/users/{user_id}/what-if")
+def what_if_options(user_id: int) -> JSONResponse:
+    return call_service(lambda service: service.what_if_options(user_id))
+
+
+@app.post("/users/{user_id}/what-if")
+def what_if(user_id: int, payload: WhatIfIn) -> JSONResponse:
+    return call_service(
+        lambda service: service.what_if(
+            user_id, payload.add_item_ids, payload.remove_item_ids, payload.k, payload.influence
+        )
+    )
