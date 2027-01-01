@@ -22,4 +22,14 @@ Lane cards keep `why` for the UI and now also ship `factors` for a breakdown pan
 - the same `why` and `factors` fields as `/recommend`
 - three item-tower neighbors
 
-Unknown item ids return 404. Unknown users still get a popularity-side explanation with `cold_start: true`.
+Unknown item ids return 404. Unknown users still get a popularity-side explanation with `cold_start: true`. If that visitor saved seed titles, `/explain` scores the title against the seed query and reports retrieval rank.
+
+## Reason detail
+
+The dispatch page adds a Why button on each lane card. Why opens one recommendation and shows:
+
+- retrieval: candidate-pool membership, retrieval rank, tower score, and match score
+- ranking: ranker score, genre overlap, popularity, and lane
+- the structured `factors` list with values and details
+
+`GET /explain` also returns `retrieval` and `ranking` objects so a reviewer can read the same breakdown without the page. Clicking the card itself still opens item-tower neighbors.

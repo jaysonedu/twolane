@@ -58,7 +58,7 @@ Open [http://127.0.0.1:8000](http://127.0.0.1:8000). Default data is `data/sampl
 | --- | --- |
 | `GET /recommend?user_id=&k=&genre=&year_min=&year_max=&retrieve_k=&diversify=&seed_item_ids=` | Retrieve, rank, and explain titles. Empty filters leave the list unfiltered. `diversify=true` applies MMR after ranking. Unknown users with `seed_item_ids` get seeded neighbors instead of popularity. |
 | `GET /recommend/export?user_id=&k=&format=` | Download the ranked list as JSON or CSV. |
-| `GET /explain?user_id=&item_id=` | Factor breakdown for one catalog title, including pool membership and neighbors. |
+| `GET /explain?user_id=&item_id=` | Retrieval and rank factors for one catalog title, including pool membership and neighbors. |
 | `GET /users/{id}` | Recent train history, live feedback, preferred genres, and whether the user is known. |
 | `GET /users/{id}/feedback` | Live like, hide, dislike, and click events for that user. |
 | `GET /users/{id}/recommendations` | Served recommendation lists for that user, newest first. |
@@ -110,7 +110,7 @@ Leave-one-out by time on the bundled sample, k=10, from `python -m twolane evalu
 
 ![twolane dispatch UI](docs/images/dispatch.png)
 
-The dispatch view keeps the two-lane layout: retrieval on lane 1, ranking on lane 2, and a popularity shoulder for comparison. A history rail shows recent train titles, and a live-feedback rail shows session likes and hides. A watchlist rail keeps titles saved from catalog or a lane. A taste profile shows and edits genre and title preferences that later recommendations use. Genre chips, a year window, retrieve width, and an MMR toggle filter or rerank every lane. A catalog panel searches the title table. Cards show match or rank percentages, a why-line, factor names, and Like / Hide / Save buttons. Clicking a title opens a drawer of item-tower neighbors. Unknown users get a cold-start banner. With no picks they see a popularity fallback. After they pick a few titles, both lanes show seeded recommendations.
+The dispatch view keeps the two-lane layout: retrieval on lane 1, ranking on lane 2, and a popularity shoulder for comparison. A history rail shows recent train titles, and a live-feedback rail shows session likes and hides. A watchlist rail keeps titles saved from catalog or a lane. A taste profile shows and edits genre and title preferences that later recommendations use. Genre chips, a year window, retrieve width, and an MMR toggle filter or rerank every lane. A catalog panel searches the title table. Cards show match or rank percentages, a why-line, factor names, and Like / Hide / Save / Why buttons. Clicking a title opens a drawer of item-tower neighbors. Why opens that drawer with the retrieval and rank factors behind the recommendation. Unknown users get a cold-start banner. With no picks they see a popularity fallback. After they pick a few titles, both lanes show seeded recommendations.
 
 ![similar-items drawer](docs/images/similar.png)
 

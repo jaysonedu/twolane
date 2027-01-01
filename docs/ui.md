@@ -13,9 +13,9 @@ The page at `/` is a single static file served by FastAPI. The header links to `
 7. The Cold start panel lists titles a new user picked. Seed on a catalog card adds a pick. Seed recommendations posts `/users/{id}/cold-start` and reruns the lanes.
 8. The catalog panel searches titles and reports catalog stats. Typing, Enter, or Search catalog refreshes the cards. A slower earlier catalog response is ignored, and every card title contains the current query. Genre chips also filter this panel. Catalog cards also offer Save for the watchlist, Prefer for the taste profile, and Seed for cold start.
 9. Lane 1 shows the top `k` retrieval candidates with cosine mapped to a match percentage. The status line still reports how many candidates the tower retrieved.
-10. Lane 2 shows the ranker's ordered list and rank probability. Cards show why-text, factor names, and Like / Hide / Save buttons.
+10. Lane 2 shows the ranker's ordered list and rank probability. Cards show why-text, factor names, and Like / Hide / Save / Why buttons.
 11. The shoulder lists the popularity baseline for the same user and filter.
-12. Clicking a card opens a drawer of `/similar` neighbors from the item tower. The drawer stays hidden until that click, and Close clears it. Like and Hide post `/feedback` and then rerun the lanes so a hidden title drops out. Save keeps the title on the watchlist without changing the ranked order.
+12. Clicking a card opens a drawer of `/similar` neighbors from the item tower. The drawer stays hidden until that click, and Close clears it. Like and Hide post `/feedback` and then rerun the lanes so a hidden title drops out. Save keeps the title on the watchlist without changing the ranked order. Why opens the same drawer with retrieval rank, ranker score, and the factor list for that one recommendation.
 
 ## Empty and cold-start states
 
@@ -23,4 +23,4 @@ Unknown users skip personal history. With no picks, the history rail explains th
 
 ## Query helpers
 
-The UI reads optional query parameters so a reviewer can open a prepared view: `user_id`, `cold`, `k`, `genre`, `year_min`, `year_max`, `retrieve_k`, `diversify`, `q`, and `similar`.
+The UI reads optional query parameters so a reviewer can open a prepared view: `user_id`, `cold`, `k`, `genre`, `year_min`, `year_max`, `retrieve_k`, `diversify`, `q`, `similar`, and `reason`.

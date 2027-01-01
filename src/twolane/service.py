@@ -950,23 +950,31 @@ class RecommenderService:
         candidate_rank = None
         in_candidate_pool = False
         lane = "popularity" if not known else "ranking"
-        if known and item_id in self.index.id_to_row:
-            query = self.user_vector(user_id)
+        seeds = [seed_id for seed_id in self.cold_start.get(user_id) if seed_id in self.items.index]
+        seeded = (not known) and bool(seeds)
+        if (known or seeded) and item_id in self.index.id_to_row:
+            query = self.user_vector(user_id) if known else self._seed_query(seeds)
             tower_score = float(np.dot(query, self.index.vector_for(item_id)))
-            retrieved = retrieve_candidates(
-                self.model,
-                self.store,
-                self.index,
-                user_id,
-                seen if not already_seen else seen - {item_id},
-                k=len(self.store.item_ids),
-                query=query,
-            )
+            exclude = seen if not already_seen else seen - {item_id}
+            if seeded:
+                exclude = set(exclude)
+                exclude.update(seeds)
+                retrieved = self.index.search(query, k=len(self.store.item_ids), exclude=exclude)
+            else:
+                retrieved = retrieve_candidates(
+                    self.model,
+                    self.store,
+                    self.index,
+                    user_id,
+                    exclude,
+                    k=len(self.store.item_ids),
+                    query=query,
+                )
             retrieved_ids = [candidate_id for candidate_id, _ in retrieved]
             if item_id in retrieved_ids:
                 in_candidate_pool = True
                 candidate_rank = retrieved_ids.index(item_id) + 1
-            if self.ranker is not None:
+            if known and self.ranker is not None:
                 ranked = rank_candidates(
                     self.ranker,
                     user_id,
@@ -978,8 +986,24 @@ class RecommenderService:
                 if ranked:
                     ranker_score = float(ranked[0].score)
                     genre_overlap = float(ranked[0].genre_overlap)
+            if seeded:
+                lane = "retrieval"
         match = cosine_to_match_score(tower_score) if tower_score is not None else self._normalized_popularity(item_id)
         pop = self._normalized_popularity(item_id)
+        retrieval = {
+            "in_candidate_pool": in_candidate_pool,
+            "candidate_rank": candidate_rank,
+            "tower_score": tower_score,
+            "match_score": match if tower_score is not None else None,
+            "seeded": seeded,
+            "seed_item_ids": seeds if seeded else [],
+        }
+        ranking = {
+            "ranker_score": ranker_score,
+            "genre_overlap": genre_overlap,
+            "popularity": pop,
+            "lane": lane,
+        }
         payload.update(
             {
                 "user_id": user_id,
@@ -988,19 +1012,22 @@ class RecommenderService:
                 "in_candidate_pool": in_candidate_pool,
                 "candidate_rank": candidate_rank,
                 "cold_start": not known,
+                "seeded": seeded,
                 "tower_score": tower_score,
                 "ranker_score": ranker_score,
                 "genre_overlap": genre_overlap,
                 "match_score": match,
                 "match_percent": match_percent(match),
                 "popularity": pop,
+                "retrieval": retrieval,
+                "ranking": ranking,
                 "why": why_recommended(
                     payload["genres"],
                     self._history_genres(user_id),
                     self._preferred_genres(user_id),
                     tower_match=None if tower_score is None else match,
                     popularity=pop,
-                    cold_start=not known,
+                    cold_start=not known and not seeded,
                     lane=lane,
                 ),
                 "factors": explanation_factors(
@@ -1011,7 +1038,7 @@ class RecommenderService:
                     popularity=pop,
                     genre_overlap=genre_overlap,
                     ranker_score=ranker_score,
-                    cold_start=not known,
+                    cold_start=not known and not seeded,
                     already_seen=already_seen,
                 ),
                 "neighbors": [
@@ -1022,6 +1049,9 @@ class RecommenderService:
                 ],
             }
         )
+        if seeded:
+            seed_titles = [str(self.items.loc[seed_id, "title"]) for seed_id in seeds]
+            payload["why"] = "Close to " + ", ".join(seed_titles[:3]) + " in the item-tower space."
         return payload
 
     def metrics(self) -> dict[str, Any]:
