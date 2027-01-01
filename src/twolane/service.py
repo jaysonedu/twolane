@@ -410,6 +410,33 @@ class RecommenderService:
                 genres.update(split_genres(self.items.loc[item_id, "genres"]))
         return genres
 
+    def user_genre_profile(self, user_id: int) -> dict[str, Any]:
+        known = int(user_id) in self.store.user_index
+        counts: dict[str, int] = {}
+        history_ids = sorted(int(item_id) for item_id in self.seen.get(int(user_id), set()))
+        for item_id in history_ids:
+            if item_id not in self.items.index:
+                continue
+            for genre in split_genres(self.items.loc[item_id, "genres"]):
+                counts[genre] = counts.get(genre, 0) + 1
+        n_history = len(history_ids)
+        genres = [
+            {
+                "genre": name,
+                "n_titles": counts[name],
+                "share": (counts[name] / n_history) if n_history else 0.0,
+            }
+            for name in sorted(counts, key=lambda item: (-counts[item], item))
+        ]
+        return {
+            "user_id": int(user_id),
+            "known": known,
+            "n_history": n_history,
+            "n_genres": len(genres),
+            "top_genres": genres[:5],
+            "genres": genres,
+        }
+
     def _normalized_popularity(self, item_id: int) -> float:
         raw = float(self.popularity.scores.get(item_id, 0.0))
         return unit_interval(raw / self.max_popularity if self.max_popularity else 0.0)

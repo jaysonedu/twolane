@@ -499,6 +499,11 @@
       </div>
       <div class="track" id="taste-titles"></div>
     </section>
+    <section class="taste" id="genre-profile-panel">
+      <h2>Genre profile</h2>
+      <p class="status" id="genre-profile-status">Top genres from this user's train history. Choose one to open that catalog slice.</p>
+      <div class="chips" id="genre-profile-genres" aria-label="History genres"></div>
+    </section>
     <section class="catalog" id="catalog-panel">
       <h2>Catalog</h2>
       <div class="catalog-bar">
@@ -587,6 +592,8 @@
     const tasteGenreBar = document.getElementById("taste-genres");
     const tasteTitles = document.getElementById("taste-titles");
     const tasteStatus = document.getElementById("taste-status");
+    const genreProfileBar = document.getElementById("genre-profile-genres");
+    const genreProfileStatus = document.getElementById("genre-profile-status");
     const chips = document.getElementById("chips");
     const banner = document.getElementById("banner");
     const status = document.getElementById("status");
@@ -1170,6 +1177,34 @@
       }).join("");
     }
 
+    async function loadGenreProfile(userId) {
+      const res = await fetch(`/users/${userId}/genre-profile`);
+      if (!res.ok) {
+        genreProfileBar.innerHTML = "";
+        genreProfileStatus.textContent = "Genre profile could not be loaded.";
+        return;
+      }
+      const data = await res.json();
+      const genres = data.top_genres || [];
+      genreProfileStatus.textContent = genres.length
+        ? `${genres.length} top genre${genres.length === 1 ? "" : "s"} from ${data.n_history} history title${data.n_history === 1 ? "" : "s"} for user ${data.user_id}. Choose one to open the catalog.`
+        : "This user has no train history genres yet.";
+      genreProfileBar.innerHTML = genres.length
+        ? genres.map(row => {
+            const active = row.genre === catalogBrowseGenre ? " active" : "";
+            return `<button class="chip${active}" type="button" data-history-genre="${escapeHtml(row.genre)}">${escapeHtml(row.genre)} · ${row.n_titles}</button>`;
+          }).join("")
+        : "";
+    }
+
+    function openCatalogGenre(name) {
+      catalogBrowseGenre = name || "";
+      renderCatalogGenreBrowse();
+      loadGenreProfile(currentUserId());
+      loadCatalog();
+      document.getElementById("catalog-panel").scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+
     async function loadTaste(userId) {
       const res = await fetch(`/users/${userId}/taste`);
       if (!res.ok) {
@@ -1489,6 +1524,7 @@
       await loadHidden(data.user_id);
       await loadNotes(data.user_id);
       await loadTaste(data.user_id);
+      await loadGenreProfile(data.user_id);
       await loadColdStart(data.user_id);
       const emptyDetail = data.genre
         ? `No unseen ${data.genre} titles were available for this request.`
@@ -1656,6 +1692,13 @@
         event.preventDefault();
         event.stopPropagation();
         fillTitleCompare(titleCompareNode.getAttribute("data-title-compare"));
+        return;
+      }
+      const historyGenreNode = event.target.closest("[data-history-genre]");
+      if (historyGenreNode) {
+        event.preventDefault();
+        event.stopPropagation();
+        openCatalogGenre(historyGenreNode.getAttribute("data-history-genre") || "");
         return;
       }
       const catalogGenreNode = event.target.closest("[data-catalog-genre]");
