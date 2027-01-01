@@ -21,6 +21,7 @@ from twolane.explain import (
 )
 from twolane.features import split_genres
 from twolane.feedback import FeedbackStore
+from twolane.notes import TitleNoteStore
 from twolane.rec_history import RecommendationHistory
 from twolane.taste import TasteStore
 from twolane.watchlist import WatchlistStore
@@ -62,6 +63,7 @@ class RecommenderService:
         watchlist_path: Path | None = None,
         taste_path: Path | None = None,
         cold_start_path: Path | None = None,
+        notes_path: Path | None = None,
     ) -> None:
         self.artifacts_dir = artifacts_dir or ARTIFACTS_DIR
         self.feedback = FeedbackStore(feedback_path or (self.artifacts_dir / "feedback.jsonl"))
@@ -71,6 +73,7 @@ class RecommenderService:
         self.watchlist = WatchlistStore(watchlist_path or (self.artifacts_dir / "watchlist.jsonl"))
         self.taste = TasteStore(taste_path or (self.artifacts_dir / "taste.json"))
         self.cold_start = ColdStartStore(cold_start_path or (self.artifacts_dir / "cold_start.json"))
+        self.notes = TitleNoteStore(notes_path or (self.artifacts_dir / "notes.json"))
         self.tables = load_processed()
         self.items = self.tables["items"].set_index("item_id")
         self.users = self.tables["users"].set_index("user_id")
@@ -416,6 +419,51 @@ class RecommenderService:
             else:
                 rows.append({"item_id": item_id, **extra})
         return rows
+
+    def _note_payload(self, user_id: int, item_id: int, note: str, timestamp: int) -> dict[str, Any]:
+        extra = {"note": note, "timestamp": int(timestamp)}
+        if int(item_id) in self.items.index:
+            return self._item_payload(int(item_id), extra)
+        return {"item_id": int(item_id), "title": "", "genres": "", "year": 0, **extra}
+
+    def user_notes(self, user_id: int) -> dict[str, Any]:
+        items = [
+            self._note_payload(user_id, int(row["item_id"]), str(row["note"]), int(row["timestamp"]))
+            for row in self.notes.for_user(int(user_id))
+        ]
+        return {"user_id": int(user_id), "items": items, "n": len(items)}
+
+    def user_note(self, user_id: int, item_id: int) -> dict[str, Any]:
+        if int(item_id) not in self.items.index:
+            raise KeyError(f"unknown item_id {item_id}")
+        saved = self.notes.get(int(user_id), int(item_id))
+        payload = self._item_payload(int(item_id))
+        payload["user_id"] = int(user_id)
+        payload["note"] = "" if saved is None else str(saved["note"])
+        payload["timestamp"] = 0 if saved is None else int(saved["timestamp"])
+        payload["saved"] = saved is not None
+        return payload
+
+    def save_note(self, user_id: int, item_id: int, note: str) -> dict[str, Any]:
+        if int(item_id) not in self.items.index:
+            raise KeyError(f"unknown item_id {item_id}")
+        recorded = self.notes.put(int(user_id), int(item_id), note)
+        payload = self.user_notes(int(user_id))
+        payload["ok"] = True
+        payload["saved"] = True
+        payload["event"] = recorded
+        payload["item"] = self.user_note(int(user_id), int(item_id))
+        return payload
+
+    def clear_note(self, user_id: int, item_id: int) -> dict[str, Any]:
+        if int(item_id) not in self.items.index:
+            raise KeyError(f"unknown item_id {item_id}")
+        removed = self.notes.delete(int(user_id), int(item_id))
+        payload = self.user_notes(int(user_id))
+        payload["ok"] = True
+        payload["saved"] = False
+        payload["removed"] = removed
+        return payload
 
     def user_watchlist(self, user_id: int) -> dict[str, Any]:
         items: list[dict[str, Any]] = []
