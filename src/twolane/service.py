@@ -8,6 +8,7 @@ from typing import Any
 import numpy as np
 
 from twolane.catalog import catalog_stats, item_record, search_catalog
+from twolane.cold_start import ColdStartStore
 from twolane.config import SETTINGS
 from twolane.diversity import genre_jaccard, intra_list_diversity, mmr_rerank
 from twolane.explain import (
@@ -60,6 +61,7 @@ class RecommenderService:
         history_path: Path | None = None,
         watchlist_path: Path | None = None,
         taste_path: Path | None = None,
+        cold_start_path: Path | None = None,
     ) -> None:
         self.artifacts_dir = artifacts_dir or ARTIFACTS_DIR
         self.feedback = FeedbackStore(feedback_path or (self.artifacts_dir / "feedback.jsonl"))
@@ -68,6 +70,7 @@ class RecommenderService:
         )
         self.watchlist = WatchlistStore(watchlist_path or (self.artifacts_dir / "watchlist.jsonl"))
         self.taste = TasteStore(taste_path or (self.artifacts_dir / "taste.json"))
+        self.cold_start = ColdStartStore(cold_start_path or (self.artifacts_dir / "cold_start.json"))
         self.tables = load_processed()
         self.items = self.tables["items"].set_index("item_id")
         self.users = self.tables["users"].set_index("user_id")
@@ -544,6 +547,93 @@ class RecommenderService:
             items = self._diversify_payloads(items, k, mmr_lambda)
         return items[:k]
 
+    def user_cold_start(self, user_id: int) -> dict[str, Any]:
+        item_ids = [item_id for item_id in self.cold_start.get(int(user_id)) if item_id in self.items.index]
+        return {
+            "user_id": int(user_id),
+            "known": int(user_id) in self.store.user_index,
+            "item_ids": item_ids,
+            "items": [self._item_payload(item_id) for item_id in item_ids],
+            "n": len(item_ids),
+        }
+
+    def save_cold_start(self, user_id: int, item_ids: list[int]) -> dict[str, Any]:
+        unique: list[int] = []
+        for item_id in item_ids:
+            value = int(item_id)
+            if value not in self.items.index:
+                raise KeyError(f"unknown item_id {value}")
+            if value not in unique:
+                unique.append(value)
+        if not unique:
+            raise ValueError("cold start needs at least one title")
+        if len(unique) > 5:
+            raise ValueError("cold start accepts at most 5 titles")
+        self.cold_start.put(int(user_id), unique)
+        return self.user_cold_start(int(user_id))
+
+    def _seed_query(self, item_ids: list[int]) -> np.ndarray:
+        vectors = [self.index.vector_for(item_id) for item_id in item_ids if item_id in self.index.id_to_row]
+        if not vectors:
+            raise ValueError("cold start titles are missing from the item index")
+        query = np.mean(vectors, axis=0).astype(np.float32)
+        norm = float(np.linalg.norm(query))
+        if norm > 0:
+            query = query / norm
+        return query.astype(np.float32)
+
+    def _seeded_payloads(
+        self,
+        user_id: int,
+        seed_ids: list[int],
+        seen: set[int],
+        k: int,
+        genre: str | None,
+        retrieve_width: int,
+        year_min: int | None,
+        year_max: int | None,
+        diversify: bool,
+        mmr_lambda: float,
+    ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+        blocked = set(seen)
+        blocked.update(seed_ids)
+        query = self._seed_query(seed_ids)
+        retrieved = self.index.search(query, k=retrieve_width, exclude=blocked)
+        retrieved = self._filter_pairs(retrieved, genre, year_min, year_max)
+        seed_titles = [str(self.items.loc[item_id, "title"]) for item_id in seed_ids if item_id in self.items.index]
+        seed_label = ", ".join(seed_titles[:3]) or "the titles you picked"
+        candidates: list[dict[str, Any]] = []
+        for item_id, score in retrieved:
+            match = cosine_to_match_score(score)
+            payload = self._item_payload(
+                item_id,
+                self._explain_fields(
+                    item_id,
+                    user_id=user_id,
+                    lane="retrieval",
+                    score=float(score),
+                    raw_score=float(score),
+                    match_score=match,
+                    tower_score=float(score),
+                    cold_start=True,
+                ),
+            )
+            payload["why"] = f"Close to {seed_label} in the item-tower space."
+            payload["seeded"] = True
+            candidates.append(payload)
+        ranked = sorted(
+            candidates,
+            key=lambda item: (-float(item.get("match_score", 0.0)), -float(item.get("popularity", 0.0)), int(item["item_id"])),
+        )
+        items = ranked[: max(k, len(ranked)) if diversify else k]
+        for item in items:
+            item["lane"] = "ranking"
+        if diversify:
+            items = self._diversify_payloads(items, k, mmr_lambda)
+        else:
+            items = items[:k]
+        return candidates[: max(k, retrieve_width)], items
+
     def recommend(
         self,
         user_id: int,
@@ -554,6 +644,7 @@ class RecommenderService:
         retrieve_k: int | None = None,
         diversify: bool = False,
         mmr_lambda: float = 0.7,
+        seed_item_ids: list[int] | None = None,
     ) -> dict[str, Any]:
         started = time.perf_counter()
         k = max(1, min(int(k), 40))
@@ -574,8 +665,60 @@ class RecommenderService:
         requested_retrieve = max(k, min(requested_retrieve, pool_size))
         need_full_pool = bool(genre) or year_min is not None or year_max is not None
         retrieve_width = pool_size if need_full_pool else requested_retrieve
+        seeds = [int(item_id) for item_id in (seed_item_ids or self.cold_start.get(int(user_id))) if int(item_id) in self.items.index]
+        if seed_item_ids:
+            self.save_cold_start(int(user_id), seeds)
 
-        if not known:
+        if not known and seeds:
+            candidates, items = self._seeded_payloads(
+                user_id,
+                seeds,
+                seen,
+                k,
+                genre,
+                retrieve_width,
+                year_min,
+                year_max,
+                diversify,
+                mmr_lambda,
+            )
+            baseline = self._popularity_payloads(
+                user_id,
+                seen | set(seeds),
+                k,
+                genre,
+                cold_start=True,
+                year_min=year_min,
+                year_max=year_max,
+                diversify=diversify,
+                mmr_lambda=mmr_lambda,
+            )
+            seed_titles = [str(self.items.loc[item_id, "title"]) for item_id in seeds]
+            message = "New user; seeded recommendations from " + ", ".join(seed_titles) + "."
+            if (genre or year_min is not None or year_max is not None) and not items:
+                message = "New user; no seeded titles match the requested filters."
+            result = {
+                "user_id": user_id,
+                "k": k,
+                "genre": genre or "",
+                "year_min": year_min,
+                "year_max": year_max,
+                "retrieve_k": retrieve_width,
+                "diversify": bool(diversify),
+                "mmr_lambda": mmr_lambda,
+                "diversity": intra_list_diversity([item["genres"] for item in items]),
+                "cold_start": True,
+                "seeded": True,
+                "seed_item_ids": seeds,
+                "strategy": "seeded",
+                "message": message,
+                "history": history,
+                "feedback": live_feedback,
+                "candidates": candidates[:k] if not need_full_pool else candidates[:requested_retrieve],
+                "items": items,
+                "baseline": baseline,
+            }
+        elif not known:
             items = self._popularity_payloads(
                 user_id,
                 seen,

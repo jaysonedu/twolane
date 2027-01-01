@@ -36,6 +36,10 @@ class TasteIn(BaseModel):
     preferred_item_ids: list[int] = Field(default_factory=list)
 
 
+class ColdStartIn(BaseModel):
+    item_ids: list[int] = Field(..., min_length=1, max_length=5)
+
+
 class BatchRecommendIn(BaseModel):
     user_ids: list[int] = Field(..., min_length=1, max_length=16)
     k: int = Field(10, ge=1, le=40)
@@ -102,21 +106,34 @@ def recommend(
     retrieve_k: int | None = Query(None, ge=1, le=200),
     diversify: bool = Query(False),
     mmr_lambda: float = Query(0.7, ge=0.0, le=1.0),
+    seed_item_ids: str | None = Query(None),
 ) -> JSONResponse:
     try:
         service = get_service()
     except FileNotFoundError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
-    payload = service.recommend(
-        user_id=user_id,
-        k=k,
-        genre=genre,
-        year_min=year_min,
-        year_max=year_max,
-        retrieve_k=retrieve_k,
-        diversify=diversify,
-        mmr_lambda=mmr_lambda,
-    )
+    seeds = None
+    if seed_item_ids:
+        try:
+            seeds = [int(part) for part in str(seed_item_ids).split(",") if part.strip()]
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail="seed_item_ids must be integers") from exc
+    try:
+        payload = service.recommend(
+            user_id=user_id,
+            k=k,
+            genre=genre,
+            year_min=year_min,
+            year_max=year_max,
+            retrieve_k=retrieve_k,
+            diversify=diversify,
+            mmr_lambda=mmr_lambda,
+            seed_item_ids=seeds,
+        )
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     return JSONResponse(payload)
 
 
@@ -328,6 +345,30 @@ def user_feedback(user_id: int) -> dict:
     except FileNotFoundError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     return {"user_id": user_id, "feedback": service.user_feedback(user_id)}
+
+
+@app.get("/users/{user_id}/cold-start")
+def user_cold_start(user_id: int) -> dict:
+    try:
+        service = get_service()
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    return service.user_cold_start(user_id)
+
+
+@app.post("/users/{user_id}/cold-start")
+def save_cold_start(user_id: int, payload: ColdStartIn) -> JSONResponse:
+    try:
+        service = get_service()
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    try:
+        result = service.save_cold_start(user_id, payload.item_ids)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return JSONResponse(result)
 
 
 @app.get("/users/{user_id}/taste")

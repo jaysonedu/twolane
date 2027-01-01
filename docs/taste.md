@@ -12,4 +12,4 @@ Each user starts with the catalog `preferred_genres` from `users.csv`. The taste
 
 For a known user, the service writes the edited genres into the user-tower genre vector and clears that user's cached query vector. Preferred titles are blended into the query (`0.65` user tower + `0.35` mean item-tower vector) and dropped from later lists. The ranker also sees the updated genre overlap. Explanations use the same preferred genres.
 
-Unknown users can still save a taste profile. Seeded cold-start recommendations come in the next slice.
+Unknown users can still save a taste profile. A new user with no history can also pick seed titles; see [cold-start.md](cold-start.md).
