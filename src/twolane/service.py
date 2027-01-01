@@ -198,6 +198,23 @@ class RecommenderService:
             train=self.tables["train"],
         )
 
+    def title_detail(self, item_id: int, k: int = 6) -> dict[str, Any]:
+        payload = self.item_detail(item_id)
+        neighbors = self.similar(int(item_id), k=k)
+        payload["k"] = int(neighbors["k"])
+        payload["similar"] = neighbors["items"]
+        payload["actions"] = [
+            "like",
+            "hide",
+            "save",
+            "prefer",
+            "seed",
+            "note",
+            "why",
+            "browse_genre",
+        ]
+        return payload
+
     def normalize_genre(self, genre: str | None) -> str | None:
         if genre is None:
             return None
