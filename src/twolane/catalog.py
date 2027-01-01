@@ -52,6 +52,18 @@ def genre_browse(items: pd.DataFrame) -> dict[str, Any]:
     return {"n_genres": len(genres), "genres": genres}
 
 
+CATALOG_SORTS = ("title", "year", "genre")
+
+
+def normalize_catalog_sort(sort: str | None) -> str:
+    text = (sort or "").strip().lower()
+    if not text or text in {"default", "match"}:
+        return ""
+    if text not in CATALOG_SORTS:
+        raise ValueError("sort must be title, year, or genre")
+    return text
+
+
 def search_catalog(
     items: pd.DataFrame,
     *,
@@ -61,6 +73,7 @@ def search_catalog(
     year_max: int | None = None,
     limit: int = 20,
     offset: int = 0,
+    sort: str | None = None,
 ) -> dict[str, Any]:
     frame = items.copy()
     if "item_id" not in frame.columns:
@@ -88,7 +101,21 @@ def search_catalog(
     if year_max is not None:
         frame = frame.loc[frame["year"].astype(int) <= int(year_max)]
 
-    if query_text:
+    sort_key = normalize_catalog_sort(sort)
+    if sort_key == "title":
+        frame = frame.assign(_title=frame["title"].astype(str).str.lower())
+        frame = frame.sort_values(["_title", "item_id"], ascending=[True, True])
+    elif sort_key == "year":
+        frame = frame.sort_values(["year", "item_id"], ascending=[False, True])
+    elif sort_key == "genre":
+        frame = frame.assign(
+            _genre=frame["genres"].map(
+                lambda value: (split_genres(value)[0] if split_genres(value) else "").lower()
+            ),
+            _title=frame["title"].astype(str).str.lower(),
+        )
+        frame = frame.sort_values(["_genre", "_title", "item_id"], ascending=[True, True, True])
+    elif query_text:
         frame = frame.sort_values(
             ["_prefix", "_pos", "year", "item_id"],
             ascending=[False, True, False, True],
@@ -114,6 +141,7 @@ def search_catalog(
         "genre": genre_text,
         "year_min": year_min,
         "year_max": year_max,
+        "sort": sort_key,
         "offset": start,
         "limit": size,
         "total": total,

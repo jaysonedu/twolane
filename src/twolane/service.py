@@ -173,6 +173,7 @@ class RecommenderService:
         year_max: int | None = None,
         limit: int = 20,
         offset: int = 0,
+        sort: str | None = None,
     ) -> dict[str, Any]:
         page = search_catalog(
             self.tables["items"],
@@ -182,6 +183,7 @@ class RecommenderService:
             year_max=year_max,
             limit=limit,
             offset=offset,
+            sort=sort,
         )
         for row in page["items"]:
             row["popularity"] = self._normalized_popularity(int(row["item_id"]))
