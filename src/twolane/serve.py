@@ -254,21 +254,25 @@ def catalog(
     year_max: int | None = Query(None),
     limit: int = Query(20, ge=1, le=50),
     offset: int = Query(0, ge=0),
+    sort: str | None = Query(None),
 ) -> JSONResponse:
     try:
         service = get_service()
     except FileNotFoundError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
-    return JSONResponse(
-        service.catalog_page(
+    try:
+        payload = service.catalog_page(
             query=q,
             genre=genre,
             year_min=year_min,
             year_max=year_max,
             limit=limit,
             offset=offset,
+            sort=sort,
         )
-    )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return JSONResponse(payload)
 
 
 @app.get("/catalog/stats")

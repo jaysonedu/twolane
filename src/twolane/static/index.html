@@ -477,6 +477,14 @@
       <h2>Catalog</h2>
       <div class="catalog-bar">
         <input id="catalog-query" type="search" placeholder="Search titles" />
+        <label>Sort
+          <select id="catalog-sort">
+            <option value="">Default</option>
+            <option value="title">Title</option>
+            <option value="year">Year</option>
+            <option value="genre">Genre</option>
+          </select>
+        </label>
         <button class="ghost" type="button" id="catalog-search">Search catalog</button>
       </div>
       <p class="status" id="catalog-browse-status">Browse the catalog by genre without changing the recommendation lanes.</p>
@@ -555,6 +563,7 @@
     const similarSeed = document.getElementById("similar-seed");
     let activeGenre = "";
     let catalogBrowseGenre = "";
+    let catalogSort = "";
     let catalogGenres = [];
     let catalogGenreCounts = [];
     let catalogRequestId = 0;
@@ -1372,6 +1381,8 @@
       if (query) params.set("q", query);
       const genre = catalogBrowseGenre || activeGenre;
       if (genre) params.set("genre", genre);
+      catalogSort = document.getElementById("catalog-sort").value || "";
+      if (catalogSort) params.set("sort", catalogSort);
       const [pageRes, statsRes] = await Promise.all([
         fetch(`/catalog?${params.toString()}`),
         fetch("/catalog/stats"),
@@ -1382,7 +1393,8 @@
       if (catalogQuery() !== query) return;
       const items = (page.items || []).filter((item) => titleMatchesQuery(item.title, query));
       const genreBit = genre ? ` · ${genre}` : "";
-      catalogStats.innerHTML = `${stats.n_items} titles · ${stats.n_users} users · years ${stats.year_min}–${stats.year_max}${genreBit} · ${page.total} matches`;
+      const sortBit = catalogSort ? ` · sorted by ${catalogSort}` : "";
+      catalogStats.innerHTML = `${stats.n_items} titles · ${stats.n_users} users · years ${stats.year_min}–${stats.year_max}${genreBit}${sortBit} · ${page.total} matches`;
       catalogTrack.innerHTML = items.length
         ? items.map((item, i) => catalogCard(item, i)).join("")
         : placeholder("No catalog matches", "Try another title search or genre chip.");
@@ -1523,6 +1535,7 @@
       saveTaste();
     });
     document.getElementById("catalog-search").addEventListener("click", loadCatalog);
+    document.getElementById("catalog-sort").addEventListener("change", loadCatalog);
     document.getElementById("catalog-query").addEventListener("input", scheduleCatalogSearch);
     document.getElementById("catalog-query").addEventListener("search", loadCatalog);
     document.getElementById("catalog-query").addEventListener("keydown", (event) => {
@@ -1543,6 +1556,10 @@
       if (params.get("diversify") === "true") document.getElementById("diversify").checked = true;
       if (params.get("q")) document.getElementById("catalog-query").value = params.get("q");
       if (params.get("catalog_genre")) catalogBrowseGenre = params.get("catalog_genre");
+      if (params.get("sort")) {
+        catalogSort = params.get("sort") || "";
+        document.getElementById("catalog-sort").value = catalogSort;
+      }
     }
 
     Promise.all([loadUsers(), loadGenres()]).then(async () => {
