@@ -31,6 +31,11 @@ class WatchlistIn(BaseModel):
     item_id: int
 
 
+class TasteIn(BaseModel):
+    preferred_genres: list[str] = Field(default_factory=list)
+    preferred_item_ids: list[int] = Field(default_factory=list)
+
+
 class BatchRecommendIn(BaseModel):
     user_ids: list[int] = Field(..., min_length=1, max_length=16)
     k: int = Field(10, ge=1, le=40)
@@ -323,6 +328,30 @@ def user_feedback(user_id: int) -> dict:
     except FileNotFoundError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     return {"user_id": user_id, "feedback": service.user_feedback(user_id)}
+
+
+@app.get("/users/{user_id}/taste")
+def user_taste(user_id: int) -> dict:
+    try:
+        service = get_service()
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    return service.user_taste(user_id)
+
+
+@app.put("/users/{user_id}/taste")
+def save_taste(user_id: int, payload: TasteIn) -> JSONResponse:
+    try:
+        service = get_service()
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    try:
+        result = service.save_taste(user_id, payload.preferred_genres, payload.preferred_item_ids)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return JSONResponse(result)
 
 
 @app.get("/users/{user_id}/watchlist")

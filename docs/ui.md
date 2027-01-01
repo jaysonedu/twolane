@@ -9,11 +9,12 @@ The page at `/` is a single static file served by FastAPI. The header links to `
 3. The history rail lists recent train titles. A live-feedback rail lists like, hide, dislike, and click events from this process. A recommendation-history rail lists the lists this process has already served for the current user.
 4. The compare panel ranks two chosen users and reports shared train titles, shared ranked titles, and genre overlap.
 5. The watchlist panel lists titles saved from catalog or a lane. Save on a catalog or dispatch card posts `/watchlist`. The list can be opened again after a later Run lanes. Remove drops a saved title.
-6. The catalog panel searches titles and reports catalog stats. Typing, Enter, or Search catalog refreshes the cards. A slower earlier catalog response is ignored, and every card title contains the current query. Genre chips also filter this panel. Catalog cards also offer Save for the watchlist.
-7. Lane 1 shows the top `k` retrieval candidates with cosine mapped to a match percentage. The status line still reports how many candidates the tower retrieved.
-8. Lane 2 shows the ranker's ordered list and rank probability. Cards show why-text, factor names, and Like / Hide / Save buttons.
-9. The shoulder lists the popularity baseline for the same user and filter.
-10. Clicking a card opens a drawer of `/similar` neighbors from the item tower. The drawer stays hidden until that click, and Close clears it. Like and Hide post `/feedback` and then rerun the lanes so a hidden title drops out. Save keeps the title on the watchlist without changing the ranked order.
+6. The taste profile shows preferred genres and titles. Genre chips toggle, Prefer on a catalog card adds a title, and Save taste writes `/users/{id}/taste`. Later `/recommend` calls use the edited profile.
+7. The catalog panel searches titles and reports catalog stats. Typing, Enter, or Search catalog refreshes the cards. A slower earlier catalog response is ignored, and every card title contains the current query. Genre chips also filter this panel. Catalog cards also offer Save for the watchlist and Prefer for the taste profile.
+8. Lane 1 shows the top `k` retrieval candidates with cosine mapped to a match percentage. The status line still reports how many candidates the tower retrieved.
+9. Lane 2 shows the ranker's ordered list and rank probability. Cards show why-text, factor names, and Like / Hide / Save buttons.
+10. The shoulder lists the popularity baseline for the same user and filter.
+11. Clicking a card opens a drawer of `/similar` neighbors from the item tower. The drawer stays hidden until that click, and Close clears it. Like and Hide post `/feedback` and then rerun the lanes so a hidden title drops out. Save keeps the title on the watchlist without changing the ranked order.
 
 ## Empty and cold-start states
 

@@ -21,6 +21,7 @@ from twolane.explain import (
 from twolane.features import split_genres
 from twolane.feedback import FeedbackStore
 from twolane.rec_history import RecommendationHistory
+from twolane.taste import TasteStore
 from twolane.watchlist import WatchlistStore
 from twolane.paths import ARTIFACTS_DIR, PROCESSED_DIR
 from twolane.popularity import PopularityBaseline
@@ -58,6 +59,7 @@ class RecommenderService:
         feedback_path: Path | None = None,
         history_path: Path | None = None,
         watchlist_path: Path | None = None,
+        taste_path: Path | None = None,
     ) -> None:
         self.artifacts_dir = artifacts_dir or ARTIFACTS_DIR
         self.feedback = FeedbackStore(feedback_path or (self.artifacts_dir / "feedback.jsonl"))
@@ -65,12 +67,14 @@ class RecommenderService:
             history_path or (self.artifacts_dir / "recommendation_history.jsonl")
         )
         self.watchlist = WatchlistStore(watchlist_path or (self.artifacts_dir / "watchlist.jsonl"))
+        self.taste = TasteStore(taste_path or (self.artifacts_dir / "taste.json"))
         self.tables = load_processed()
         self.items = self.tables["items"].set_index("item_id")
         self.users = self.tables["users"].set_index("user_id")
         self.seen = seen_items(self.tables["train"])
         self.popularity = PopularityBaseline().fit(self.tables["train"])
         self.model, self.store, self.index = load_trained(self.artifacts_dir)
+        self._base_user_genre_matrix = np.array(self.store.user_genre_matrix, copy=True)
         ranker_path = self.artifacts_dir / "ranker.joblib"
         self.ranker = SecondStageRanker.load(ranker_path) if ranker_path.exists() else None
         self.latency = LatencyTracker()
@@ -79,13 +83,41 @@ class RecommenderService:
         self._user_vectors: dict[int, np.ndarray] = {}
         self.cache_hits = 0
         self.cache_misses = 0
+        for saved_id in self.taste.all_user_ids():
+            self._sync_user_taste(saved_id)
+
+    def _genre_vector(self, genres: set[str]) -> np.ndarray:
+        vector = np.zeros(self.store.n_genres, dtype=np.float32)
+        index = {name: idx for idx, name in enumerate(self.store.genres)}
+        for name in genres:
+            if name in index:
+                vector[index[name]] = 1.0
+        return vector
+
+    def _sync_user_taste(self, user_id: int) -> None:
+        if int(user_id) not in self.store.user_index:
+            return
+        row = self.store.user_index[int(user_id)]
+        vector = self._genre_vector(self._preferred_genres(int(user_id)))
+        if not np.array_equal(self.store.user_genre_matrix[row], vector):
+            self.store.user_genre_matrix[row] = vector
+            self._user_vectors.pop(int(user_id), None)
 
     def user_vector(self, user_id: int) -> np.ndarray:
         cached = self._user_vectors.get(int(user_id))
         if cached is not None:
             self.cache_hits += 1
             return cached
+        self._sync_user_taste(int(user_id))
         vector = encode_user(self.model, self.store, int(user_id))
+        preferred_ids = [item_id for item_id in self._preferred_item_ids(int(user_id)) if item_id in self.index.id_to_row]
+        if preferred_ids:
+            seed = np.mean([self.index.vector_for(item_id) for item_id in preferred_ids], axis=0)
+            blended = (0.65 * vector) + (0.35 * seed.astype(np.float32))
+            norm = float(np.linalg.norm(blended))
+            if norm > 0:
+                blended = blended / norm
+            vector = blended.astype(np.float32)
         self._user_vectors[int(user_id)] = vector
         self.cache_misses += 1
         return vector
@@ -243,10 +275,26 @@ class RecommenderService:
             payload.update(extra)
         return payload
 
-    def _preferred_genres(self, user_id: int) -> set[str]:
+    def _catalog_preferred_genres(self, user_id: int) -> set[str]:
         if user_id not in self.users.index:
             return set()
         return set(split_genres(self.users.loc[user_id, "preferred_genres"]))
+
+    def _preferred_item_ids(self, user_id: int) -> list[int]:
+        saved = self.taste.get(int(user_id))
+        if saved is None:
+            return []
+        return [int(item_id) for item_id in saved["preferred_item_ids"] if int(item_id) in self.items.index]
+
+    def _preferred_genres(self, user_id: int) -> set[str]:
+        saved = self.taste.get(int(user_id))
+        if saved is None:
+            genres = self._catalog_preferred_genres(user_id)
+        else:
+            genres = {str(name) for name in saved["preferred_genres"]}
+        for item_id in self._preferred_item_ids(user_id):
+            genres.update(split_genres(self.items.loc[item_id, "genres"]))
+        return genres
 
     def _history_genres(self, user_id: int) -> set[str]:
         genres: set[str] = set()
@@ -292,7 +340,65 @@ class RecommenderService:
         else:
             profile["age_bucket"] = ""
             profile["preferred_genres"] = ""
+        taste = self.user_taste(int(user_id))
+        profile["preferred_genres"] = "|".join(taste["preferred_genres"])
+        profile["preferred_item_ids"] = taste["preferred_item_ids"]
+        profile["taste_edited"] = taste["edited"]
         return profile
+
+    def user_taste(self, user_id: int) -> dict[str, Any]:
+        saved = self.taste.get(int(user_id))
+        catalog_genres = sorted(self._catalog_preferred_genres(int(user_id)))
+        if saved is None:
+            genres = catalog_genres
+            item_ids: list[int] = []
+            edited = False
+        else:
+            genres = list(saved["preferred_genres"])
+            item_ids = [int(item_id) for item_id in saved["preferred_item_ids"] if int(item_id) in self.items.index]
+            edited = True
+        titles = [self._item_payload(item_id) for item_id in item_ids]
+        return {
+            "user_id": int(user_id),
+            "known": int(user_id) in self.store.user_index,
+            "edited": edited,
+            "catalog_genres": catalog_genres,
+            "preferred_genres": genres,
+            "preferred_item_ids": item_ids,
+            "preferred_titles": titles,
+            "available_genres": list(self.store.genres),
+        }
+
+    def save_taste(
+        self,
+        user_id: int,
+        preferred_genres: list[str],
+        preferred_item_ids: list[int],
+    ) -> dict[str, Any]:
+        allowed = {name.lower(): name for name in self.store.genres}
+        genres: list[str] = []
+        for name in preferred_genres:
+            key = str(name).strip().lower()
+            if not key:
+                continue
+            if key not in allowed:
+                raise ValueError(f"unknown genre {name!r}")
+            canonical = allowed[key]
+            if canonical not in genres:
+                genres.append(canonical)
+        item_ids: list[int] = []
+        for item_id in preferred_item_ids:
+            value = int(item_id)
+            if value not in self.items.index:
+                raise KeyError(f"unknown item_id {value}")
+            if value not in item_ids:
+                item_ids.append(value)
+        if len(item_ids) > 8:
+            raise ValueError("taste profile accepts at most 8 preferred titles")
+        self.taste.put(int(user_id), genres, item_ids)
+        self._sync_user_taste(int(user_id))
+        self._user_vectors.pop(int(user_id), None)
+        return self.user_taste(int(user_id))
 
     def user_feedback(self, user_id: int, limit: int = 20) -> list[dict[str, Any]]:
         rows = []
@@ -458,6 +564,9 @@ class RecommenderService:
         known = user_id in self.store.user_index
         seen = set(self.seen.get(user_id, set())) if known else set()
         seen.update(self.feedback.blocked_items(user_id))
+        seen.update(self._preferred_item_ids(user_id))
+        if known:
+            self._sync_user_taste(user_id)
         history = self.user_history(user_id) if known else []
         live_feedback = self.user_feedback(user_id)
         pool_size = len(self.store.item_ids)
@@ -687,6 +796,8 @@ class RecommenderService:
         if item_id not in self.items.index:
             raise KeyError(f"unknown item_id {item_id}")
         known = user_id in self.store.user_index
+        if known:
+            self._sync_user_taste(user_id)
         seen = set(self.seen.get(user_id, set())) if known else set()
         already_seen = item_id in seen
         payload = self.item_detail(item_id)
